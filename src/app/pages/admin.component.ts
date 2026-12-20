@@ -1,0 +1,607 @@
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { AdminApiService, AdminOrder, AdminOrderDetail, PaymentEntry, Product, Retailer, RetailerDue } from '../core/admin-api.service';
+import { AuthService } from '../core/auth.service';
+import { forkJoin, of } from 'rxjs';
+
+type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'retailers' | 'payments';
+type Modal = 'order' | 'product' | 'retailer' | 'collect' | null;
+interface ChartPoint { label: string; value: number; }
+
+const NEXT_STATUS: Record<string, string> = {
+  PLACED: 'CONFIRMED',
+  CONFIRMED: 'PROCESSING',
+  PROCESSING: 'READY_FOR_DISPATCH',
+  READY_FOR_DISPATCH: 'DISPATCHED',
+  DISPATCHED: 'DELIVERED',
+};
+
+const UNITS = [
+  { id: 1, name: 'Kilogram', symbol: 'kg' },
+  { id: 2, name: 'Bag', symbol: 'bag' },
+  { id: 3, name: 'Piece', symbol: 'pc' },
+  { id: 4, name: 'Packet', symbol: 'pkt' },
+  { id: 5, name: 'Litre', symbol: 'L' },
+  { id: 6, name: 'Metric Tonne', symbol: 'ton' },
+];
+
+@Component({
+  selector: 'app-admin',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './admin.component.html',
+})
+export class AdminComponent implements OnInit {
+  private readonly api = inject(AdminApiService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+
+  readonly units = UNITS;
+  readonly navigation: Array<{ id: Section; label: string; icon: string }> = [
+    { id: 'overview', label: 'Overview', icon: '⌂' },
+    { id: 'portfolio', label: 'Portfolio', icon: '▥' },
+    { id: 'orders', label: 'Orders', icon: '▤' },
+    { id: 'products', label: 'Products', icon: '▦' },
+    { id: 'retailers', label: 'Retailers', icon: '♙' },
+    { id: 'payments', label: 'Payments', icon: '₹' },
+  ];
+
+  section: Section = 'overview';
+  modal: Modal = null;
+  mobileNavOpen = false;
+  busy = false;
+  loading = false;
+  error = '';
+  notice = '';
+  search = '';
+  statusFilter = 'ALL';
+  paymentStatusFilter = 'ALL';
+  paymentMode: 'history' | 'dues' = 'history';
+  paymentEntryType = 'ALL';
+  retailerFilterId: number | null = null;
+  fromDate = '';
+  toDate = '';
+
+  orders: AdminOrder[] = [];
+  portfolioOrders: AdminOrder[] = [];
+  products: Product[] = [];
+  retailers: Retailer[] = [];
+  payments: PaymentEntry[] = [];
+  dues: RetailerDue[] = [];
+  categories: Array<{ id: number; name: string }> = [];
+  orderDetail: AdminOrderDetail | null = null;
+  selectedRetailerDue: RetailerDue | null = null;
+  selectedOrder: AdminOrder | null = null;
+  selectedDue: RetailerDue | null = null;
+  editingProductId: number | null = null;
+  selectedImage: File | null = null;
+
+  orderRemarks = '';
+  orderPaymentAmount: number | null = null;
+  productForm = this.emptyProductForm();
+  retailerForm = {
+    businessName: '',
+    mobileNumber: '',
+    contactName: '',
+    villageCity: '',
+    district: '',
+    addressLine1: '',
+    password: '',
+  };
+  collectionForm = this.emptyCollectionForm();
+
+  get displayName(): string {
+    return this.auth.session?.user?.fullName || 'Administrator';
+  }
+
+  get filteredOrders(): AdminOrder[] {
+    const query = this.search.trim().toLowerCase();
+    return this.orders.filter((order) => {
+      const searchable = [
+        order.orderNumber,
+        order.retailerName,
+        order.retailerMobile,
+        order.orderStatus,
+        order.paymentStatus,
+        String(order.grandTotal),
+        order.placedAt ?? '',
+        order.city ?? '',
+      ].join(' ').toLowerCase();
+      return (!query || searchable.includes(query)) &&
+        (this.statusFilter === 'ALL' || order.orderStatus === this.statusFilter) &&
+        (this.paymentStatusFilter === 'ALL' || order.paymentStatus === this.paymentStatusFilter);
+    });
+  }
+
+  get filteredProducts(): Product[] {
+    const query = this.search.trim().toLowerCase();
+    return this.products.filter((product) =>
+      [product.productName, product.brandName ?? '', product.categoryName ?? '']
+        .join(' ')
+        .toLowerCase()
+        .includes(query),
+    );
+  }
+
+  get filteredRetailers(): Retailer[] {
+    const query = this.search.trim().toLowerCase();
+    return this.retailers.filter((retailer) =>
+      [retailer.businessName, retailer.contactName, retailer.mobileNumber, retailer.villageCity, retailer.district]
+        .join(' ')
+        .toLowerCase()
+        .includes(query),
+    );
+  }
+
+  get totalOutstanding(): number {
+    return this.dues.reduce((total, due) => total + due.outstandingDue, 0);
+  }
+
+  get totalSales(): number {
+    return this.portfolioOrders.reduce((total, order) => total + order.grandTotal, 0);
+  }
+
+  get filteredPayments(): PaymentEntry[] {
+    return this.paymentEntryType === 'ALL'
+      ? this.payments
+      : this.payments.filter((payment) => payment.entryType === this.paymentEntryType);
+  }
+
+  get dailyOrderPoints(): ChartPoint[] {
+    return this.dailyPortfolioPoints(true);
+  }
+
+  get dailySalesPoints(): ChartPoint[] {
+    return this.dailyPortfolioPoints(false);
+  }
+
+  get monthlySalesPoints(): ChartPoint[] {
+    const now = new Date();
+    const months = Array.from({ length: 6 }, (_, index) =>
+      new Date(now.getFullYear(), now.getMonth() - 5 + index, 1),
+    );
+    return months.map((month) => ({
+      label: new Intl.DateTimeFormat('en', { month: 'short', year: '2-digit' }).format(month),
+      value: this.portfolioOrders.reduce((total, order) => {
+        const placed = order.placedAt ? new Date(order.placedAt) : null;
+        return placed && placed.getFullYear() === month.getFullYear() &&
+          placed.getMonth() === month.getMonth() ? total + order.grandTotal : total;
+      }, 0),
+    }));
+  }
+
+  get orderStatuses(): string[] {
+    return [...new Set(this.orders.map((order) => order.orderStatus).filter(Boolean))].sort();
+  }
+
+  get paymentStatuses(): string[] {
+    return [...new Set(this.orders.map((order) => order.paymentStatus).filter(Boolean))].sort();
+  }
+
+  ngOnInit(): void {}
+
+  navigate(section: Section): void {
+    this.section = section;
+    this.search = '';
+    this.error = '';
+    this.notice = '';
+    this.mobileNavOpen = false;
+    if (section === 'portfolio') this.loadPortfolio();
+    if (section === 'orders') this.loadOrders();
+    if (section === 'products') this.loadProducts();
+    if (section === 'retailers') this.loadRetailers();
+    if (section === 'payments') this.loadPayments();
+  }
+
+  loadOrders(): void {
+    this.load(() => this.api.orders().subscribe({
+      next: (data) => {
+        this.orders = [...data].sort((left, right) =>
+          (right.placedAt ? new Date(right.placedAt).getTime() : 0) -
+          (left.placedAt ? new Date(left.placedAt).getTime() : 0),
+        );
+        this.finishLoading();
+      },
+      error: (error: unknown) => this.fail(error),
+    }));
+  }
+
+  loadProducts(): void {
+    this.load(() => this.api.products().subscribe({
+      next: (data) => { this.products = data; this.finishLoading(); },
+      error: (error: unknown) => this.fail(error),
+    }));
+  }
+
+  loadRetailers(): void {
+    this.load(() => this.api.retailers().subscribe({
+      next: (data) => { this.retailers = data; this.finishLoading(); },
+      error: (error: unknown) => this.fail(error),
+    }));
+  }
+
+  loadPayments(): void {
+    this.load(() => {
+      if (this.paymentMode === 'dues') {
+        this.api.dues().subscribe({
+          next: (data) => { this.dues = data; this.finishLoading(); },
+          error: (error: unknown) => this.fail(error),
+        });
+        return;
+      }
+      const retailerId = this.retailerFilterId;
+      forkJoin({
+        retailers: this.api.retailers(),
+        dues: this.api.dues(),
+        orders: this.api.orders(),
+        payments: retailerId === null
+          ? this.api.payments(this.fromDate, this.toDate)
+          : this.api.retailerPayments(retailerId, this.fromDate, this.toDate),
+        selectedDue: retailerId === null ? of(null) : this.api.retailerDue(retailerId),
+      }).subscribe({
+        next: (result) => {
+          this.retailers = result.retailers;
+          this.dues = result.dues;
+          this.portfolioOrders = result.orders;
+          this.payments = [...result.payments].sort(
+            (left, right) => new Date(right.paymentDate ?? 0).getTime() -
+              new Date(left.paymentDate ?? 0).getTime(),
+          );
+          this.selectedRetailerDue = result.selectedDue;
+          this.finishLoading();
+        },
+        error: (error: unknown) => this.fail(error),
+      });
+    });
+  }
+
+  loadPortfolio(): void {
+    this.load(() => forkJoin({
+      orders: this.api.orders(),
+      dues: this.api.dues(),
+    }).subscribe({
+      next: (result) => {
+        this.portfolioOrders = result.orders;
+        this.dues = result.dues;
+        this.finishLoading();
+      },
+      error: (error: unknown) => this.fail(error),
+    }));
+  }
+
+  setPaymentMode(mode: 'history' | 'dues'): void {
+    this.paymentMode = mode;
+    this.loadPayments();
+  }
+
+  openOrder(order: AdminOrder): void {
+    this.selectedOrder = order;
+    this.orderDetail = null;
+    this.orderRemarks = '';
+    this.orderPaymentAmount = null;
+    this.modal = 'order';
+    this.api.order(order.id).subscribe({
+      next: (detail) => {
+        this.orderDetail = detail;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.error = this.errorMessage(error);
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  nextOrderStatus(status: string): string | null {
+    return NEXT_STATUS[status] ?? null;
+  }
+
+  advanceOrder(): void {
+    const order = this.selectedOrder;
+    const next = order ? this.nextOrderStatus(order.orderStatus) : null;
+    if (!order || !next) return;
+    this.mutate(() => this.api.updateOrderStatus(order.id, next, this.orderRemarks), () => {
+      this.success(`Order moved to ${next.replaceAll('_', ' ')}.`);
+      this.modal = null;
+      this.loadOrders();
+    });
+  }
+
+  recordOrderPayment(): void {
+    const order = this.selectedOrder;
+    const amount = Number(this.orderPaymentAmount);
+    const balance = Math.max(
+      0,
+      (this.orderDetail?.grandTotal ?? order?.grandTotal ?? 0) -
+        (this.orderDetail?.paidAmount ?? 0),
+    );
+    if (!order || !Number.isFinite(amount) || amount <= 0 ||
+        amount > balance) return;
+    this.mutate(() => this.api.recordOrderPayment(order.id, amount), () => {
+      this.success('Order payment recorded.');
+      this.orderPaymentAmount = null;
+      this.openOrder(order);
+      this.loadOrders();
+    });
+  }
+
+  openNewProduct(): void {
+    this.editingProductId = null;
+    this.selectedImage = null;
+    this.productForm = this.emptyProductForm();
+    this.modal = 'product';
+    this.loadCategories();
+  }
+
+  editProduct(product: Product): void {
+    this.editingProductId = product.id;
+    this.selectedImage = null;
+    this.productForm = {
+      productName: product.productName,
+      brandName: product.brandName ?? '',
+      description: product.description ?? '',
+      sellingPrice: product.sellingPrice,
+      categoryId: product.categoryId ?? null,
+      unitId: product.unitId ?? null,
+    };
+    this.modal = 'product';
+    this.loadCategories();
+  }
+
+  loadCategories(): void {
+    this.api.categories().subscribe({
+      next: (categories) => {
+        this.categories = categories;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.error = this.errorMessage(error);
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  chooseImage(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.selectedImage = input.files?.[0] ?? null;
+  }
+
+  saveProduct(): void {
+    const form = this.productForm;
+    if (!form.productName.trim() || !form.categoryId || !form.unitId ||
+        form.sellingPrice === null || !Number.isFinite(Number(form.sellingPrice)) ||
+        Number(form.sellingPrice) < 0) return;
+    const payload: Record<string, unknown> = {
+      categoryId: Number(form.categoryId),
+      unitId: Number(form.unitId),
+      productName: form.productName.trim(),
+      sellingPrice: Number(form.sellingPrice),
+    };
+    if (this.editingProductId) {
+      payload['description'] = form.description.trim();
+      payload['brandName'] = form.brandName.trim();
+    } else {
+      if (form.description.trim()) payload['description'] = form.description.trim();
+      if (form.brandName.trim()) payload['brandName'] = form.brandName.trim();
+    }
+    this.mutate(
+      () => this.api.saveProduct(payload, this.selectedImage, this.editingProductId ?? undefined),
+      () => {
+        this.success(this.editingProductId ? 'Product updated.' : 'Product created.');
+        this.modal = null;
+        this.loadProducts();
+      },
+    );
+  }
+
+  deleteProduct(product: Product): void {
+    if (!window.confirm(`Delete "${product.productName}"? This action cannot be undone.`)) return;
+    this.mutate(() => this.api.deleteProduct(product.id), () => {
+      this.success('Product deleted.');
+      this.loadProducts();
+    });
+  }
+
+  openNewRetailer(): void {
+    this.retailerForm = {
+      businessName: '',
+      mobileNumber: '',
+      contactName: '',
+      villageCity: '',
+      district: '',
+      addressLine1: '',
+      password: '',
+    };
+    this.modal = 'retailer';
+  }
+
+  saveRetailer(): void {
+    const form = this.retailerForm;
+    if (Object.values(form).some((value) => !value.trim()) ||
+        !/^[6-9][0-9]{9}$/.test(form.mobileNumber.trim()) ||
+        form.password.length < 6) return;
+    this.mutate(() => this.api.addRetailer(form), () => {
+      this.success('Retailer added.');
+      this.modal = null;
+      this.loadRetailers();
+    });
+  }
+
+  openCollection(due: RetailerDue): void {
+    this.selectedDue = due;
+    this.collectionForm = {
+      amount: due.outstandingDue,
+      paymentMethod: 'CASH',
+      paymentDate: this.today(),
+      referenceNumber: '',
+      notes: '',
+    };
+    this.modal = 'collect';
+  }
+
+  saveCollection(): void {
+    const due = this.selectedDue;
+    const form = this.collectionForm;
+    const amount = Number(form.amount);
+    if (!due || !Number.isFinite(amount) || amount <= 0 ||
+        amount > due.outstandingDue || !form.paymentDate) return;
+    this.mutate(
+      () => this.api.collectPayment(due.retailerId, {
+        amount,
+        paymentMethod: form.paymentMethod,
+        paymentDate: form.paymentDate,
+        referenceNumber: form.referenceNumber.trim(),
+        notes: form.notes.trim(),
+      }),
+      () => {
+        this.success('Payment collected.');
+        this.modal = null;
+        this.loadPayments();
+      },
+    );
+  }
+
+  imageSource(image?: string): string {
+    if (!image) return '';
+    if (image.startsWith('data:') || image.startsWith('http')) return image;
+    return `data:image/jpeg;base64,${image}`;
+  }
+
+  initials(name: string): string {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  money(value: number | null | undefined): string {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 2,
+    }).format(Number(value) || 0);
+  }
+
+  date(value?: string | null): string {
+    if (!value) return '—';
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime())
+      ? '—'
+      : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
+  }
+
+  closeModal(): void {
+    if (!this.busy) this.modal = null;
+  }
+
+  logout(): void {
+    this.auth.logout().subscribe({
+      next: () => void this.router.navigate(['/login']),
+      error: () => void this.router.navigate(['/login']),
+    });
+  }
+
+  private load(start: () => void): void {
+    this.loading = true;
+    this.error = '';
+    this.notice = '';
+    start();
+  }
+
+  private fail(error: unknown): void {
+    this.error = this.errorMessage(error);
+    this.finishLoading();
+  }
+
+  private finishLoading(): void {
+    this.loading = false;
+    this.changeDetector.markForCheck();
+  }
+
+  private mutate<T>(request: () => import('rxjs').Observable<T>, success: () => void): void {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    request().subscribe({
+      next: () => {
+        this.busy = false;
+        success();
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.busy = false;
+        this.error = this.errorMessage(error);
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  private success(message: string): void {
+    this.notice = message;
+    this.error = '';
+  }
+
+  private errorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      const responseMessage = error.error?.message ?? error.error?.error;
+      if (typeof responseMessage === 'string' && responseMessage) return responseMessage;
+      if (error.status === 0) return 'Unable to reach the API. Check the connection and server CORS configuration.';
+      if (error.status === 401) return 'Session expired. Please sign in again.';
+      if (error.status === 403) return 'You are not authorized to perform this action.';
+      return `Request failed (${error.status}). Please try again.`;
+    }
+    return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+  }
+
+  private emptyProductForm(): {
+    productName: string;
+    brandName: string;
+    description: string;
+    sellingPrice: number | null;
+    categoryId: number | null;
+    unitId: number | null;
+  } {
+    return { productName: '', brandName: '', description: '', sellingPrice: null, categoryId: null, unitId: null };
+  }
+
+  private emptyCollectionForm(): {
+    amount: number;
+    paymentMethod: string;
+    paymentDate: string;
+    referenceNumber: string;
+    notes: string;
+  } {
+    return { amount: 0, paymentMethod: 'CASH', paymentDate: this.today(), referenceNumber: '', notes: '' };
+  }
+
+  private today(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  barHeight(value: number, points: ChartPoint[]): number {
+    const maximum = Math.max(0, ...points.map((point) => point.value));
+    return maximum === 0 ? 3 : Math.max(3, (value / maximum) * 100);
+  }
+
+  private dailyPortfolioPoints(count: boolean): ChartPoint[] {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const start = new Date(today);
+    start.setDate(start.getDate() - 13);
+    return Array.from({ length: 14 }, (_, index) => {
+      const day = new Date(start);
+      day.setDate(start.getDate() + index);
+      const value = this.portfolioOrders.reduce((total, order) => {
+        if (!order.placedAt) return total;
+        const placed = new Date(order.placedAt);
+        const sameDay = placed.getFullYear() === day.getFullYear() &&
+          placed.getMonth() === day.getMonth() &&
+          placed.getDate() === day.getDate();
+        return sameDay ? total + (count ? 1 : order.grandTotal) : total;
+      }, 0);
+      return { label: new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short' }).format(day), value };
+    });
+  }
+}

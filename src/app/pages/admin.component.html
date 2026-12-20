@@ -1,0 +1,380 @@
+<div class="admin-shell">
+  <aside class="sidebar" [class.sidebar-open]="mobileNavOpen">
+    <a class="brand" href="/admin" (click)="$event.preventDefault(); navigate('overview')">
+      <span class="brand-mark small">V</span>
+      <span><strong>VyaparSathi</strong><small>ADMIN CONSOLE</small></span>
+    </a>
+    <div class="nav-caption">WORKSPACE</div>
+    <nav aria-label="Admin navigation">
+      @for (item of navigation; track item.id) {
+        <button class="nav-item" [class.active]="section === item.id" (click)="navigate(item.id)">
+          <span class="nav-icon">{{ item.icon }}</span>
+          <span>{{ item.label }}</span>
+          @if (item.id === 'orders' && orders.length) {
+            <span class="nav-count">{{ orders.length }}</span>
+          }
+        </button>
+      }
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="secure-note"><span class="secure-dot"></span><span>Secure admin session</span></div>
+      <button class="nav-item logout-button" (click)="logout()"><span class="nav-icon">↪</span><span>Sign out</span></button>
+      <div class="sidebar-version">VyaparSathi Admin · Web</div>
+    </div>
+  </aside>
+
+  @if (mobileNavOpen) {
+    <button class="mobile-scrim" aria-label="Close navigation" (click)="mobileNavOpen = false"></button>
+  }
+
+  <div class="main-column">
+    <header class="topbar">
+      <button class="mobile-menu" aria-label="Open navigation" (click)="mobileNavOpen = !mobileNavOpen">☰</button>
+      <div class="breadcrumb"><span>Workspace</span><span class="crumb-separator">/</span><strong>{{ section | titlecase }}</strong></div>
+      <div class="topbar-user">
+        <div class="user-avatar">{{ initials(displayName) }}</div>
+        <div class="user-meta"><strong>{{ displayName }}</strong><span>Administrator</span></div>
+        <button class="signout-icon" aria-label="Sign out" title="Sign out" (click)="logout()">↪</button>
+      </div>
+    </header>
+
+    <main class="content">
+      @if (error) {
+        <div class="alert error" role="alert"><span>{{ error }}</span><button aria-label="Dismiss error" (click)="error = ''">×</button></div>
+      }
+      @if (notice) {
+        <div class="alert success" role="status"><span>{{ notice }}</span><button aria-label="Dismiss message" (click)="notice = ''">×</button></div>
+      }
+
+      @if (section === 'overview') {
+        <section class="page-heading overview-heading">
+          <div>
+            <p class="eyebrow">ADMINISTRATION</p>
+            <h1>Good day, {{ displayName.split(' ')[0] }}</h1>
+            <p class="page-description">Manage orders, catalog, retailer accounts, and collections from one place.</p>
+          </div>
+          <div class="today-badge"><span class="secure-dot"></span> Admin workspace</div>
+        </section>
+        <section class="overview-grid" aria-label="Admin operations">
+          <button class="overview-card" (click)="navigate('orders')">
+            <span class="card-icon green">▤</span><span class="card-arrow">↗</span>
+            <span class="overview-label">ORDER MANAGEMENT</span><strong>Orders</strong>
+            <span class="overview-copy">Review orders, progress status, and record payments.</span>
+            <span class="card-link">Manage orders <b>→</b></span>
+          </button>
+          <button class="overview-card" (click)="navigate('products')">
+            <span class="card-icon amber">▦</span><span class="card-arrow">↗</span>
+            <span class="overview-label">CATALOG</span><strong>Products</strong>
+            <span class="overview-copy">Create and update products, pricing, categories, and images.</span>
+            <span class="card-link">Manage catalog <b>→</b></span>
+          </button>
+          <button class="overview-card" (click)="navigate('retailers')">
+            <span class="card-icon violet">♙</span><span class="card-arrow">↗</span>
+            <span class="overview-label">CUSTOMER ACCOUNTS</span><strong>Retailers</strong>
+            <span class="overview-copy">View retailer profiles and onboard new businesses.</span>
+            <span class="card-link">Manage retailers <b>→</b></span>
+          </button>
+          <button class="overview-card" (click)="navigate('payments')">
+            <span class="card-icon blue">₹</span><span class="card-arrow">↗</span>
+            <span class="overview-label">ACCOUNTS RECEIVABLE</span><strong>Payments</strong>
+            <span class="overview-copy">Review payment history, outstanding dues, and collections.</span>
+            <span class="card-link">Manage payments <b>→</b></span>
+          </button>
+          <button class="overview-card" (click)="navigate('portfolio')">
+            <span class="card-icon blue">▥</span><span class="card-arrow">↗</span>
+            <span class="overview-label">BUSINESS INSIGHTS</span><strong>Portfolio</strong>
+            <span class="overview-copy">Track order volume, sales trends, and retailer balances.</span>
+            <span class="card-link">View portfolio <b>→</b></span>
+          </button>
+        </section>
+        <section class="welcome-panel">
+          <div class="welcome-symbol">✓</div>
+          <div><h2>One workspace for admin operations</h2><p>The web portal uses the existing VyaparSathi APIs and administrator permissions.</p></div>
+          <span class="api-label"><span class="secure-dot"></span> Admin API configured</span>
+        </section>
+      }
+
+      @if (section === 'orders') {
+        <section class="page-heading">
+          <div><p class="eyebrow">OPERATIONS</p><h1>Orders</h1><p class="page-description">Review retailer orders and keep fulfilment moving.</p></div>
+          <button class="button secondary" (click)="loadOrders()" [disabled]="loading">↻ <span>Refresh</span></button>
+        </section>
+        <section class="table-card">
+          <div class="table-toolbar">
+            <div class="toolbar-title"><strong>All orders</strong><span>{{ filteredOrders.length }} records</span></div>
+            <div class="toolbar-filters">
+              <label class="search-box"><span>⌕</span><input aria-label="Search orders" [(ngModel)]="search" placeholder="Search orders…" /></label>
+              <select aria-label="Filter by order status" [(ngModel)]="statusFilter">
+                <option value="ALL">All order statuses</option>
+                @for (status of orderStatuses; track status) { <option [value]="status">{{ status.replaceAll('_', ' ') }}</option> }
+              </select>
+              <select aria-label="Filter by payment status" [(ngModel)]="paymentStatusFilter">
+                <option value="ALL">All payment statuses</option>
+                @for (status of paymentStatuses; track status) { <option [value]="status">{{ status.replaceAll('_', ' ') }}</option> }
+              </select>
+            </div>
+          </div>
+          @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading orders…</div> }
+          @else if (filteredOrders.length) {
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ORDER</th><th>RETAILER</th><th>ORDER STATUS</th><th>PAYMENT</th><th>AMOUNT</th><th>PLACED</th><th></th></tr></thead>
+                <tbody>
+                  @for (order of filteredOrders; track order.id) {
+                    <tr>
+                      <td><strong class="primary-text">{{ order.orderNumber || '#' + order.id }}</strong><small class="subtext">ID {{ order.id }}</small></td>
+                      <td><strong>{{ order.retailerName || 'Retailer' }}</strong><small class="subtext">{{ order.retailerMobile }}</small></td>
+                      <td><span class="status-pill" [class]="('status-pill ' + order.orderStatus.toLowerCase().replaceAll('_', '-'))">{{ order.orderStatus.replaceAll('_', ' ') }}</span></td>
+                      <td><span class="status-pill payment-pill" [class.paid]="order.paymentStatus === 'PAID'">{{ order.paymentStatus.replaceAll('_', ' ') }}</span></td>
+                      <td><strong>{{ money(order.grandTotal) }}</strong></td>
+                      <td>{{ date(order.placedAt) }}</td>
+                      <td><button class="text-action" (click)="openOrder(order)">View details <span>→</span></button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty-state"><span class="empty-icon">▤</span><strong>No orders found</strong><p>{{ search ? 'Try adjusting your search or filters.' : 'Orders will appear here when retailers place them.' }}</p></div>
+          }
+        </section>
+      }
+
+      @if (section === 'portfolio') {
+        <section class="page-heading">
+          <div><p class="eyebrow">BUSINESS INSIGHTS</p><h1>Portfolio</h1><p class="page-description">Order volume, sales performance, and outstanding retailer balances.</p></div>
+          <button class="button secondary" (click)="loadPortfolio()" [disabled]="loading">↻ <span>Refresh</span></button>
+        </section>
+        <section class="portfolio-metrics">
+          <div class="summary-card"><span class="summary-icon green">▤</span><span class="summary-label">TOTAL ORDERS</span><strong>{{ portfolioOrders.length }}</strong><small>All recorded orders</small></div>
+          <div class="summary-card"><span class="summary-icon amber">₹</span><span class="summary-label">TOTAL SALES</span><strong>{{ money(totalSales) }}</strong><small>Order value to date</small></div>
+          <div class="summary-card"><span class="summary-icon due-icon">↗</span><span class="summary-label">TOTAL DUES</span><strong>{{ money(totalOutstanding) }}</strong><small>Retailer outstanding balance</small></div>
+        </section>
+        @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading portfolio…</div> }
+        <section class="analytics-grid">
+          <article class="chart-card">
+            <div class="chart-heading"><div><strong>Order count by date</strong><small>Last 14 days</small></div><span class="chart-tag green-tag">ORDERS</span></div>
+            <div class="bar-chart" role="img" aria-label="Order count by date for the last 14 days">
+              @for (point of dailyOrderPoints; track point.label) {
+                <div class="bar-column"><div class="bar-value">{{ point.value || '' }}</div><div class="bar-track"><span class="bar-fill green-fill" [style.height.%]="barHeight(point.value, dailyOrderPoints)" [title]="point.label + ': ' + point.value + ' orders'"></span></div><small>{{ point.label }}</small></div>
+              }
+            </div>
+          </article>
+          <article class="chart-card">
+            <div class="chart-heading"><div><strong>Sales amount by date</strong><small>Last 14 days</small></div><span class="chart-tag amber-tag">SALES</span></div>
+            <div class="bar-chart" role="img" aria-label="Sales amount by date for the last 14 days">
+              @for (point of dailySalesPoints; track point.label) {
+                <div class="bar-column"><div class="bar-value">{{ point.value ? money(point.value) : '' }}</div><div class="bar-track"><span class="bar-fill amber-fill" [style.height.%]="barHeight(point.value, dailySalesPoints)" [title]="point.label + ': ' + money(point.value)"></span></div><small>{{ point.label }}</small></div>
+              }
+            </div>
+          </article>
+          <article class="chart-card chart-card-wide">
+            <div class="chart-heading"><div><strong>Sales by month</strong><small>Last 6 months</small></div><span class="chart-tag blue-tag">MONTHLY SALES</span></div>
+            <div class="bar-chart monthly-chart" role="img" aria-label="Sales by month for the last six months">
+              @for (point of monthlySalesPoints; track point.label) {
+                <div class="bar-column"><div class="bar-value">{{ point.value ? money(point.value) : '' }}</div><div class="bar-track"><span class="bar-fill blue-fill" [style.height.%]="barHeight(point.value, monthlySalesPoints)" [title]="point.label + ': ' + money(point.value)"></span></div><small>{{ point.label }}</small></div>
+              }
+            </div>
+          </article>
+        </section>
+      }
+
+      @if (section === 'products') {
+        <section class="page-heading">
+          <div><p class="eyebrow">CATALOG</p><h1>Products</h1><p class="page-description">Maintain the products available to retailers.</p></div>
+          <div class="heading-actions"><button class="button secondary" (click)="loadProducts()" [disabled]="loading">↻ <span>Refresh</span></button><button class="button primary" (click)="openNewProduct()">＋ Add product</button></div>
+        </section>
+        <section class="table-card">
+          <div class="table-toolbar">
+            <div class="toolbar-title"><strong>Product catalog</strong><span>{{ filteredProducts.length }} products</span></div>
+            <label class="search-box"><span>⌕</span><input aria-label="Search products" [(ngModel)]="search" placeholder="Search products…" /></label>
+          </div>
+          @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading products…</div> }
+          @else if (filteredProducts.length) {
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>PRODUCT</th><th>CATEGORY</th><th>UNIT</th><th>PRICE</th><th>BRAND</th><th></th></tr></thead>
+                <tbody>
+                  @for (product of filteredProducts; track product.id) {
+                    <tr>
+                      <td><div class="product-cell">@if (product.image) { <img class="product-thumb" [src]="imageSource(product.image)" [alt]="product.productName" /> } @else { <span class="product-thumb product-placeholder">▦</span> }<span><strong>{{ product.productName }}</strong><small class="subtext">ID {{ product.id }}</small></span></div></td>
+                      <td>{{ product.categoryName || '—' }}</td><td>{{ product.unitName || product.unitSymbol || '—' }}</td>
+                      <td><strong>{{ money(product.sellingPrice) }}</strong></td><td>{{ product.brandName || '—' }}</td>
+                      <td><div class="row-actions"><button class="icon-action" title="Edit product" aria-label="Edit product" (click)="editProduct(product)">✎</button><button class="icon-action danger-action" title="Delete product" aria-label="Delete product" (click)="deleteProduct(product)">×</button></div></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else { <div class="empty-state"><span class="empty-icon">▦</span><strong>No products found</strong><p>{{ search ? 'Try another search.' : 'Add your first product to the catalog.' }}</p><button class="button primary" (click)="openNewProduct()">＋ Add product</button></div> }
+        </section>
+      }
+
+      @if (section === 'retailers') {
+        <section class="page-heading">
+          <div><p class="eyebrow">CUSTOMER ACCOUNTS</p><h1>Retailers</h1><p class="page-description">Manage retailer profiles and business access.</p></div>
+          <div class="heading-actions"><button class="button secondary" (click)="loadRetailers()" [disabled]="loading">↻ <span>Refresh</span></button><button class="button primary" (click)="openNewRetailer()">＋ Add retailer</button></div>
+        </section>
+        <section class="table-card">
+          <div class="table-toolbar">
+            <div class="toolbar-title"><strong>Retailer directory</strong><span>{{ filteredRetailers.length }} retailers</span></div>
+            <label class="search-box"><span>⌕</span><input aria-label="Search retailers" [(ngModel)]="search" placeholder="Search retailers…" /></label>
+          </div>
+          @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading retailers…</div> }
+          @else if (filteredRetailers.length) {
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>BUSINESS</th><th>CONTACT</th><th>LOCATION</th><th>PHONE</th><th>ACCOUNT</th></tr></thead>
+                <tbody>
+                  @for (retailer of filteredRetailers; track retailer.id) {
+                    <tr>
+                      <td><div class="business-cell"><span class="user-avatar retailer-avatar">{{ initials(retailer.businessName) }}</span><span><strong>{{ retailer.businessName }}</strong><small class="subtext">Retailer #{{ retailer.id }}</small></span></div></td>
+                      <td>{{ retailer.contactName }}</td><td>{{ retailer.villageCity }}{{ retailer.district ? ', ' + retailer.district : '' }}</td>
+                      <td>{{ retailer.mobileNumber }}</td><td><span class="status-pill" [class.delivered]="retailer.active" [class.cancelled]="!retailer.active">{{ retailer.active ? 'ACTIVE' : 'INACTIVE' }}</span></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else { <div class="empty-state"><span class="empty-icon">♙</span><strong>No retailers found</strong><p>{{ search ? 'Try another search.' : 'Add retailer accounts to get started.' }}</p><button class="button primary" (click)="openNewRetailer()">＋ Add retailer</button></div> }
+        </section>
+      }
+
+      @if (section === 'payments') {
+        <section class="page-heading">
+          <div><p class="eyebrow">ACCOUNTS RECEIVABLE</p><h1>Payments</h1><p class="page-description">Track collections and outstanding retailer balances.</p></div>
+          <button class="button secondary" (click)="loadPayments()" [disabled]="loading">↻ <span>Refresh</span></button>
+        </section>
+        <div class="payment-summary">
+          <div class="summary-card"><span class="summary-icon amber">₹</span><span class="summary-label">OUTSTANDING DUES</span><strong>{{ money(totalOutstanding) }}</strong><small>Across all retailers</small></div>
+          <div class="summary-card"><span class="summary-icon green">↗</span><span class="summary-label">TOTAL SALES</span><strong>{{ money(totalSales) }}</strong><small>All recorded orders</small></div>
+        </div>
+        <section class="table-card">
+          <div class="payment-tabs">
+            <button [class.selected]="paymentMode === 'history'" (click)="setPaymentMode('history')">Payment history</button>
+            <button [class.selected]="paymentMode === 'dues'" (click)="setPaymentMode('dues')">Outstanding dues</button>
+          </div>
+          @if (paymentMode === 'history') {
+            <div class="table-toolbar">
+              <div class="toolbar-title"><strong>Transactions</strong><span>{{ filteredPayments.length }} records</span></div>
+              <div class="payment-filters">
+                <select aria-label="Select retailer" [(ngModel)]="retailerFilterId" (ngModelChange)="loadPayments()">
+                  <option [ngValue]="null">All retailers</option>
+                  @for (retailer of retailers; track retailer.id) { <option [ngValue]="retailer.id">{{ retailer.businessName }}</option> }
+                </select>
+                <select aria-label="Filter activity type" [(ngModel)]="paymentEntryType">
+                  <option value="ALL">All activity</option><option value="PURCHASED">Purchases</option><option value="PAID">Payments</option>
+                </select>
+                <div class="date-filters"><label>From <input aria-label="From date" type="date" [(ngModel)]="fromDate" /></label><label>To <input aria-label="To date" type="date" [(ngModel)]="toDate" /></label><button class="button secondary compact" (click)="loadPayments()" [disabled]="loading">Apply</button></div>
+              </div>
+            </div>
+            @if (retailerFilterId !== null && selectedRetailerDue) {
+              <div class="selected-due-card"><span><small>SELECTED RETAILER BALANCE</small><strong>{{ selectedRetailerDue.retailerName }} · {{ money(selectedRetailerDue.outstandingDue) }} due</strong></span>@if (selectedRetailerDue.outstandingDue > 0) { <button class="button primary compact" (click)="openCollection(selectedRetailerDue)">Collect payment</button> }</div>
+            }
+            @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading payments…</div> }
+            @else if (filteredPayments.length) {
+              <div class="table-wrap"><table>
+                <thead><tr><th>TRANSACTION</th><th>RETAILER</th><th>TYPE</th><th>METHOD</th><th>AMOUNT</th><th>DATE</th><th>REFERENCE</th></tr></thead>
+                <tbody>@for (payment of filteredPayments; track payment.entryId) {
+                  <tr><td><strong class="primary-text">{{ payment.entryId }}</strong><small class="subtext">{{ payment.orderNumbers || (payment.orderId ? 'Order #' + payment.orderId : '') }}</small></td>
+                    <td><strong>{{ payment.retailerName || 'Retailer' }}</strong><small class="subtext">ID {{ payment.retailerId }}</small></td>
+                    <td><span class="status-pill" [class.paid]="payment.entryType === 'PAID'">{{ payment.entryType }}</span></td>
+                    <td>{{ payment.paymentMethod?.replaceAll('_', ' ') || '—' }}</td><td><strong>{{ money(payment.amount) }}</strong></td><td>{{ date(payment.paymentDate) }}</td><td>{{ payment.referenceNumber || '—' }}</td></tr>
+                }</tbody>
+              </table></div>
+            } @else { <div class="empty-state"><span class="empty-icon">₹</span><strong>No payment records</strong><p>Try a different retailer, activity type, or date range.</p></div> }
+          } @else {
+            <div class="table-toolbar"><div class="toolbar-title"><strong>Retailer balances</strong><span>{{ dues.length }} accounts</span></div></div>
+            @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading dues…</div> }
+            @else if (dues.length) {
+              <div class="table-wrap"><table>
+                <thead><tr><th>RETAILER</th><th>TOTAL BILLED</th><th>COLLECTED</th><th>OUTSTANDING</th><th></th></tr></thead>
+                <tbody>@for (due of dues; track due.retailerId) {
+                  <tr><td><strong>{{ due.retailerName }}</strong><small class="subtext">Retailer #{{ due.retailerId }}</small></td>
+                    <td>{{ money(due.totalBilled) }}</td><td>{{ money(due.totalPaid) }}</td><td><strong class="due-amount">{{ money(due.outstandingDue) }}</strong></td>
+                    <td><button class="button primary compact" (click)="openCollection(due)" [disabled]="due.outstandingDue <= 0">Collect payment</button></td></tr>
+                }</tbody>
+              </table></div>
+            } @else { <div class="empty-state"><span class="empty-icon">✓</span><strong>No outstanding dues</strong><p>Retailer balances will appear here.</p></div> }
+          }
+        </section>
+      }
+    </main>
+    <footer class="app-footer"><span>© VyaparSathi</span><span>Admin operations portal</span></footer>
+  </div>
+</div>
+
+@if (modal) {
+  <div class="modal-backdrop" (click)="closeModal()">
+    <section class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      @if (modal === 'order') {
+        <div class="modal-heading"><div><p class="eyebrow">ORDER DETAILS</p><h2>{{ selectedOrder?.orderNumber || 'Order' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        @if (!orderDetail) { <div class="loading-state"><span class="spinner"></span>Loading order details…</div> }
+        @else {
+          <div class="order-summary-line"><span class="status-pill">{{ orderDetail.orderStatus.replaceAll('_', ' ') }}</span><span class="status-pill payment-pill" [class.paid]="orderDetail.paymentStatus === 'PAID'">{{ orderDetail.paymentStatus.replaceAll('_', ' ') }}</span><span class="muted">{{ date(orderDetail.placedAt) }}</span></div>
+          <div class="detail-grid">
+            <div class="detail-box"><small>RETAILER</small><strong>{{ orderDetail.retailer.businessName }}</strong><span>{{ orderDetail.retailer.contactName }} · {{ orderDetail.retailer.mobileNumber }}</span></div>
+            <div class="detail-box"><small>DELIVERY ADDRESS</small><strong>{{ orderDetail.deliveryAddress?.addressLabel || 'Delivery location' }}</strong><span>{{ orderDetail.deliveryAddress?.addressLine1 }} {{ orderDetail.deliveryAddress?.addressLine2 }}{{ orderDetail.deliveryAddress?.villageCity ? ', ' + orderDetail.deliveryAddress?.villageCity : '' }}{{ orderDetail.deliveryAddress?.district ? ', ' + orderDetail.deliveryAddress?.district : '' }} {{ orderDetail.deliveryAddress?.pincode }}</span></div>
+          </div>
+          <div class="detail-section-title">Items <span>{{ orderDetail.items.length }}</span></div>
+          <div class="order-items">@for (item of orderDetail.items; track $index) {
+            <div><span><strong>{{ item.productName }}</strong><small>{{ item.quantity }} {{ item.unitSymbol || 'unit' }} × {{ money(item.unitPrice) }}</small></span><strong>{{ money(item.totalPrice) }}</strong></div>
+          }</div>
+          <div class="totals-box"><div><span>Subtotal</span><span>{{ money(orderDetail.subtotal) }}</span></div><div><span>Discount</span><span>− {{ money(orderDetail.discountAmount) }}</span></div><div><span>Tax + delivery</span><span>{{ money(orderDetail.taxAmount + orderDetail.deliveryCharge) }}</span></div><div class="total-row"><strong>Grand total</strong><strong>{{ money(orderDetail.grandTotal) }}</strong></div><div><span>Paid</span><span>{{ money(orderDetail.paidAmount) }}</span></div><div class="due-row"><strong>Balance due</strong><strong>{{ money(orderDetail.grandTotal - orderDetail.paidAmount) }}</strong></div></div>
+          @if (orderDetail.statusHistory.length) {
+            <div class="detail-section-title">Status history</div><div class="history-list">@for (history of orderDetail.statusHistory; track $index) { <div><span class="history-dot"></span><span><strong>{{ history.status.replaceAll('_', ' ') }}</strong><small>{{ history.remarks || '—' }} · {{ date(history.changedAt) }}</small></span></div> }</div>
+          }
+          <div class="modal-actions-flow">
+            @if (nextOrderStatus(orderDetail.orderStatus); as nextStatus) {
+              <div class="inline-action"><label>Remarks <input [(ngModel)]="orderRemarks" placeholder="Optional status remarks" /></label><button class="button primary" (click)="advanceOrder()" [disabled]="busy">{{ busy ? 'Saving…' : 'Move to ' + nextStatus.replaceAll('_', ' ') }}</button></div>
+            }
+            @if (orderDetail.grandTotal > orderDetail.paidAmount) {
+              <div class="inline-action"><label>Record order payment <input type="number" min="0.01" [max]="orderDetail.grandTotal - orderDetail.paidAmount" step="0.01" [(ngModel)]="orderPaymentAmount" placeholder="Amount in ₹" /></label><button class="button secondary" (click)="recordOrderPayment()" [disabled]="busy || !orderPaymentAmount">Record payment</button></div>
+            }
+          </div>
+        }
+      }
+
+      @if (modal === 'product') {
+        <div class="modal-heading"><div><p class="eyebrow">PRODUCT CATALOG</p><h2>{{ editingProductId ? 'Edit product' : 'Add product' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        <form class="form-grid" (ngSubmit)="saveProduct()">
+          <label class="field full">Product name <input name="productName" required [(ngModel)]="productForm.productName" placeholder="e.g. Premium wheat flour" /></label>
+          <label class="field">Category <select name="category" required [(ngModel)]="productForm.categoryId"><option [ngValue]="null" disabled>Select category</option>@for (category of categories; track category.id) { <option [ngValue]="category.id">{{ category.name }}</option> }</select></label>
+          <label class="field">Unit <select name="unit" required [(ngModel)]="productForm.unitId"><option [ngValue]="null" disabled>Select unit</option>@for (unit of units; track unit.id) { <option [ngValue]="unit.id">{{ unit.name }} ({{ unit.symbol }})</option> }</select></label>
+          <label class="field">Selling price (₹) <input name="price" type="number" min="0" step="0.01" required [(ngModel)]="productForm.sellingPrice" placeholder="0.00" /></label>
+          <label class="field">Brand <input name="brand" [(ngModel)]="productForm.brandName" placeholder="Optional" /></label>
+          <label class="field full">Description <textarea name="description" rows="3" [(ngModel)]="productForm.description" placeholder="Add product details"></textarea></label>
+          <label class="field full">Product image <input name="image" type="file" accept="image/*" (change)="chooseImage($event)" /><small>Choose an image to upload or replace the current one.</small></label>
+          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy">{{ busy ? 'Saving…' : editingProductId ? 'Save changes' : 'Create product' }}</button></div>
+        </form>
+      }
+
+      @if (modal === 'retailer') {
+        <div class="modal-heading"><div><p class="eyebrow">CUSTOMER ACCOUNTS</p><h2>Add retailer</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        <form class="form-grid" (ngSubmit)="saveRetailer()" #retailerNgForm="ngForm">
+          <label class="field full">Business name <input name="businessName" required [(ngModel)]="retailerForm.businessName" /></label>
+          <label class="field">Contact name <input name="contactName" required [(ngModel)]="retailerForm.contactName" /></label>
+          <label class="field">Mobile number <input name="mobile" type="tel" inputmode="tel" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" required [(ngModel)]="retailerForm.mobileNumber" /><small>Enter a valid 10 digit Indian mobile number.</small></label>
+          <label class="field">Village / city <input name="city" required [(ngModel)]="retailerForm.villageCity" /></label>
+          <label class="field">District <input name="district" required [(ngModel)]="retailerForm.district" /></label>
+          <label class="field full">Address line 1 <input name="address" required [(ngModel)]="retailerForm.addressLine1" /></label>
+          <label class="field full">Temporary password <input name="password" type="password" minlength="6" required [(ngModel)]="retailerForm.password" /></label>
+          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy || !retailerNgForm.valid">{{ busy ? 'Creating…' : 'Add retailer' }}</button></div>
+        </form>
+      }
+
+      @if (modal === 'collect') {
+        <div class="modal-heading"><div><p class="eyebrow">ACCOUNTS RECEIVABLE</p><h2>Collect payment</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        <div class="collection-context"><span class="user-avatar retailer-avatar">{{ initials(selectedDue?.retailerName || '') }}</span><span><strong>{{ selectedDue?.retailerName }}</strong><small>Outstanding: {{ money(selectedDue?.outstandingDue) }}</small></span></div>
+        <form class="form-grid" (ngSubmit)="saveCollection()">
+          <label class="field">Amount (₹) <input name="amount" type="number" min="0.01" [max]="selectedDue?.outstandingDue ?? 0" step="0.01" required [(ngModel)]="collectionForm.amount" /></label>
+          <label class="field">Payment method <select name="method" required [(ngModel)]="collectionForm.paymentMethod"><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CHEQUE">Cheque</option></select></label>
+          <label class="field">Payment date <input name="paymentDate" type="date" required [(ngModel)]="collectionForm.paymentDate" /></label>
+          <label class="field">Reference number <input name="reference" [(ngModel)]="collectionForm.referenceNumber" placeholder="Optional" /></label>
+          <label class="field full">Notes <textarea name="notes" rows="3" [(ngModel)]="collectionForm.notes" placeholder="Optional collection notes"></textarea></label>
+          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy">{{ busy ? 'Recording…' : 'Record collection' }}</button></div>
+        </form>
+      }
+    </section>
+  </div>
+}
