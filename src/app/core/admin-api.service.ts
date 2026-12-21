@@ -230,6 +230,13 @@ export class AdminApiService {
     return this.http.delete(`${API_BASE_URL}/admin/retailers/${id}`);
   }
 
+  reactivateRetailer(id: number): Observable<{ retailerId: number; message: string }> {
+    return this.http.patch<{ retailerId: number; message: string }>(
+      `${API_BASE_URL}/admin/retailers/${id}/reactivate`,
+      null,
+    );
+  }
+
   payments(from = '', to = ''): Observable<PaymentEntry[]> {
     let params = new HttpParams().set('limit', 500).set('offset', 0);
     if (from) params = params.set('from', from);

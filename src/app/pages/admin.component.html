@@ -272,7 +272,13 @@
                       <td><div class="business-cell"><span class="user-avatar retailer-avatar">{{ initials(retailer.businessName) }}</span><span><strong>{{ retailer.businessName }}</strong><small class="subtext">Retailer #{{ retailer.id }}</small></span></div></td>
                       <td>{{ retailer.contactName }}</td><td>{{ retailer.villageCity }}{{ retailer.district ? ', ' + retailer.district : '' }}</td>
                       <td>{{ retailer.mobileNumber }}</td><td><span class="status-pill" [class.delivered]="retailer.active" [class.cancelled]="!retailer.active">{{ retailer.active ? 'ACTIVE' : 'INACTIVE' }}</span></td>
-                    <td><div class="row-actions"><button class="icon-action" title="Edit retailer" aria-label="Edit retailer" (click)="editRetailer(retailer)">✎</button><button class="icon-action danger-action" title="Disable retailer" aria-label="Disable retailer" (click)="deactivateRetailer(retailer)">×</button></div></td>
+                      <td><div class="row-actions"><button class="icon-action" title="Edit retailer" aria-label="Edit retailer" (click)="editRetailer(retailer)" [disabled]="busy">✎</button>
+                        @if (retailer.active) {
+                          <button class="icon-action danger-action" title="Disable retailer" aria-label="Disable retailer" (click)="deactivateRetailer(retailer)" [disabled]="busy">×</button>
+                        } @else {
+                          <button class="icon-action" title="Reactivate retailer" aria-label="Reactivate retailer" (click)="reactivateRetailer(retailer)" [disabled]="busy">↻</button>
+                        }
+                      </div></td>
                     </tr>
                   }
                 </tbody>
@@ -316,12 +322,12 @@
             @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading payments…</div> }
             @else if (filteredPayments.length) {
               <div class="table-wrap"><table>
-                <thead><tr><th>TRANSACTION</th><th>RETAILER</th><th>TYPE</th><th>METHOD</th><th>AMOUNT</th><th>DATE</th><th>REFERENCE</th></tr></thead>
+                <thead><tr><th>TRANSACTION</th><th>RETAILER</th><th>TYPE</th><th>METHOD</th><th>COLLECTED BY</th><th>AMOUNT</th><th>DATE</th><th>REFERENCE</th></tr></thead>
                 <tbody>@for (payment of filteredPayments; track payment.entryId) {
                   <tr><td><strong class="primary-text">{{ payment.entryId }}</strong><small class="subtext">{{ payment.orderNumbers || (payment.orderId ? 'Order #' + payment.orderId : '') }}</small></td>
                     <td><strong>{{ payment.retailerName || 'Retailer' }}</strong><small class="subtext">ID {{ payment.retailerId }}</small></td>
                     <td><span class="status-pill" [class.paid]="payment.entryType === 'PAID'">{{ payment.entryType }}</span></td>
-                    <td>{{ payment.paymentMethod?.replaceAll('_', ' ') || '—' }}</td><td><strong>{{ money(payment.amount) }}</strong></td><td>{{ date(payment.paymentDate) }}</td><td>{{ payment.referenceNumber || '—' }}</td></tr>
+                    <td>{{ payment.paymentMethod?.replaceAll('_', ' ') || '—' }}</td><td>{{ payment.collectedByName || '—' }}</td><td><strong>{{ money(payment.amount) }}</strong></td><td>{{ date(payment.paymentDate) }}</td><td>{{ payment.referenceNumber || '—' }}</td></tr>
                 }</tbody>
               </table></div>
             } @else { <div class="empty-state"><span class="empty-icon">₹</span><strong>No payment records</strong><p>Try a different retailer, activity type, or date range.</p></div> }

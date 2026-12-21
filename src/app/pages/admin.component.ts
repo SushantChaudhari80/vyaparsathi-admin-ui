@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
@@ -14,7 +15,7 @@ import {
   RetailerDue,
 } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, timer } from 'rxjs';
 
 type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'retailers' | 'payments' | 'announcements';
 type Modal = 'order' | 'product' | 'retailer' | 'collect' | null;
@@ -49,6 +50,10 @@ export class AdminComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private notificationAudioContext: AudioContext | null = null;
+  private readonly notificationIds = new Set<number>();
+  private notificationSnapshotLoaded = false;
 
   readonly units = UNITS;
   readonly navigation: Array<{ id: Section; label: string; icon: string }> = [
@@ -232,6 +237,14 @@ export class AdminComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadNotifications();
+    this.destroyRef.onDestroy(() => {
+      if (this.notificationAudioContext && this.notificationAudioContext.state !== 'closed') {
+        void this.notificationAudioContext.close();
+      }
+    });
+    timer(10_000, 10_000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.pollNotifications());
   }
 
   navigate(section: Section): void {
@@ -259,10 +272,13 @@ export class AdminComponent implements OnInit {
     this.notificationError = '';
     this.api.notifications(20, offset).subscribe({
       next: (page) => {
+        const hasNewNotifications = reset && this.hasUnseenNotifications(page.items);
+        this.rememberNotifications(page.items);
         this.notifications = reset ? page.items : [...this.notifications, ...page.items];
         this.notificationTotal = page.total;
         this.unreadNotificationCount = page.unreadCount;
         this.notificationsLoading = false;
+        if (hasNewNotifications) this.playNotificationSound();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
@@ -270,6 +286,82 @@ export class AdminComponent implements OnInit {
         this.notificationsLoading = false;
         this.changeDetector.markForCheck();
       },
+    });
+  }
+
+  @HostListener('document:click')
+  unlockNotificationSound(): void {
+    if (typeof window === 'undefined' || !window.AudioContext) return;
+    if (!this.notificationAudioContext) this.notificationAudioContext = new window.AudioContext();
+    if (this.notificationAudioContext.state === 'suspended') {
+      void this.notificationAudioContext.resume().catch((error: unknown) => {
+        this.notificationError = this.errorMessage(error);
+        this.changeDetector.markForCheck();
+      });
+    }
+  }
+
+  private pollNotifications(): void {
+    if (this.notificationsLoading) return;
+    this.notificationsLoading = true;
+    this.api.notifications(20, 0).subscribe({
+      next: (page) => {
+        const hasNewNotifications = this.hasUnseenNotifications(page.items);
+        this.rememberNotifications(page.items);
+        const latestIds = new Set(page.items.map((notification) => notification.id));
+        this.notifications = [
+          ...page.items,
+          ...this.notifications.filter((notification) => !latestIds.has(notification.id)),
+        ];
+        this.notificationTotal = page.total;
+        this.unreadNotificationCount = page.unreadCount;
+        this.notificationsLoading = false;
+        if (hasNewNotifications) this.playNotificationSound();
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.notificationError = this.errorMessage(error);
+        this.notificationsLoading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  private hasUnseenNotifications(notifications: AdminNotification[]): boolean {
+    return this.notificationSnapshotLoaded &&
+      notifications.some((notification) => !this.notificationIds.has(notification.id));
+  }
+
+  private rememberNotifications(notifications: AdminNotification[]): void {
+    for (const notification of notifications) this.notificationIds.add(notification.id);
+    this.notificationSnapshotLoaded = true;
+  }
+
+  private playNotificationSound(): void {
+    const context = this.notificationAudioContext;
+    if (!context) return;
+    if (context.state !== 'running') {
+      void context.resume().then(() => this.playNotificationSound()).catch((error: unknown) => {
+        this.notificationError = this.errorMessage(error);
+        this.changeDetector.markForCheck();
+      });
+      return;
+    }
+
+    const startTime = context.currentTime;
+    [880, 1174.66].forEach((frequency, index) => {
+      const start = startTime + index * 0.16;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.15);
     });
   }
 
@@ -656,6 +748,13 @@ export class AdminComponent implements OnInit {
     if (!window.confirm(`Disable access for "${retailer.businessName}"? This will deactivate the account.`)) return;
     this.mutate(() => this.api.deleteRetailer(retailer.id), () => {
       this.success('Retailer account deactivated.');
+      this.loadRetailers();
+    });
+  }
+
+  reactivateRetailer(retailer: Retailer): void {
+    this.mutate(() => this.api.reactivateRetailer(retailer.id), () => {
+      this.success('Retailer account reactivated.');
       this.loadRetailers();
     });
   }
