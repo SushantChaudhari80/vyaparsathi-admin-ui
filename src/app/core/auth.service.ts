@@ -39,7 +39,8 @@ export class AuthService {
   }
 
   get isAdmin(): boolean {
-    return this.session?.user?.role === 'ADMIN';
+    const session = this.session;
+    return session?.user?.role === 'ADMIN' && !this.isAccessTokenExpired(session.accessToken);
   }
 
   login(mobileNumber: string, password: string): Observable<AdminSession> {
@@ -109,5 +110,21 @@ export class AuthService {
 
   private saveSession(session: AdminSession): void {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  }
+
+  private isAccessTokenExpired(accessToken: string): boolean {
+    const payload = accessToken.split('.')[1];
+    if (!payload) return true;
+
+    try {
+      const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+      const claims: unknown = JSON.parse(decoded);
+      if (!claims || typeof claims !== 'object' || !('exp' in claims)) return false;
+      const expiration = claims.exp;
+      return typeof expiration !== 'number' || expiration * 1000 <= Date.now();
+    } catch {
+      return true;
+    }
   }
 }

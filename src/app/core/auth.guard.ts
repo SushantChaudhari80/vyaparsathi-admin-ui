@@ -13,5 +13,7 @@ export const adminGuard: CanActivateFn = () => {
 export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.isAdmin ? router.createUrlTree(['/admin']) : true;
+  if (auth.isAdmin) return router.createUrlTree(['/admin']);
+  auth.clearSession();
+  return true;
 };
