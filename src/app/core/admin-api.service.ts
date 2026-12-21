@@ -49,7 +49,13 @@ export interface AdminOrderDetail {
     totalPrice: number;
     unitSymbol?: string;
   }>;
-  statusHistory: Array<{ status: string; remarks?: string; changedAt?: string }>;
+  statusHistory: Array<{
+    oldStatus?: string | null;
+    newStatus: string;
+    changedByName?: string | null;
+    remarks?: string | null;
+    createdAt?: string | null;
+  }>;
 }
 
 export interface Product {
@@ -73,6 +79,7 @@ export interface Retailer {
   mobileNumber: string;
   villageCity: string;
   district: string;
+  addressLine1?: string;
   active: boolean;
 }
 
@@ -157,6 +164,14 @@ export class AdminApiService {
 
   addRetailer(payload: Omit<Retailer, 'id' | 'active'> & { password: string }): Observable<unknown> {
     return this.http.post(`${API_BASE_URL}/admin/retailers`, payload);
+  }
+
+  updateRetailer(id: number, payload: Omit<Retailer, 'id' | 'active'>): Observable<unknown> {
+    return this.http.put(`${API_BASE_URL}/admin/retailers/${id}`, payload);
+  }
+
+  deleteRetailer(id: number): Observable<unknown> {
+    return this.http.delete(`${API_BASE_URL}/admin/retailers/${id}`);
   }
 
   payments(from = '', to = ''): Observable<PaymentEntry[]> {

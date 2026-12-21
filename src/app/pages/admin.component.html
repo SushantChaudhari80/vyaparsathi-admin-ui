@@ -185,27 +185,68 @@
           <div class="heading-actions"><button class="button secondary" (click)="loadProducts()" [disabled]="loading">↻ <span>Refresh</span></button><button class="button primary" (click)="openNewProduct()">＋ Add product</button></div>
         </section>
         <section class="table-card">
-          <div class="table-toolbar">
+          <div class="table-toolbar product-toolbar">
             <div class="toolbar-title"><strong>Product catalog</strong><span>{{ filteredProducts.length }} products</span></div>
-            <label class="search-box"><span>⌕</span><input aria-label="Search products" [(ngModel)]="search" placeholder="Search products…" /></label>
+            <div class="product-tools">
+              <label class="search-box"><span>⌕</span><input aria-label="Search products" [(ngModel)]="search" placeholder="Search products…" /></label>
+              <select aria-label="Filter products by category" [(ngModel)]="productCategoryFilter">
+                <option value="ALL">All categories</option>
+                @for (category of categories; track category.id) { <option [value]="category.name">{{ category.name }}</option> }
+                @if (hasUncategorizedProducts) {
+                  <option value="Uncategorized">Uncategorized</option>
+                }
+              </select>
+              <div class="view-toggle" role="group" aria-label="Product display">
+                <button type="button" [class.selected]="productView === 'list'" [attr.aria-pressed]="productView === 'list'" (click)="productView = 'list'">☷ <span>List</span></button>
+                <button type="button" [class.selected]="productView === 'grid'" [attr.aria-pressed]="productView === 'grid'" (click)="productView = 'grid'">▦ <span>Grid</span></button>
+              </div>
+            </div>
           </div>
           @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading products…</div> }
           @else if (filteredProducts.length) {
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>PRODUCT</th><th>CATEGORY</th><th>UNIT</th><th>PRICE</th><th>BRAND</th><th></th></tr></thead>
-                <tbody>
-                  @for (product of filteredProducts; track product.id) {
-                    <tr>
-                      <td><div class="product-cell">@if (product.image) { <img class="product-thumb" [src]="imageSource(product.image)" [alt]="product.productName" /> } @else { <span class="product-thumb product-placeholder">▦</span> }<span><strong>{{ product.productName }}</strong><small class="subtext">ID {{ product.id }}</small></span></div></td>
-                      <td>{{ product.categoryName || '—' }}</td><td>{{ product.unitName || product.unitSymbol || '—' }}</td>
-                      <td><strong>{{ money(product.sellingPrice) }}</strong></td><td>{{ product.brandName || '—' }}</td>
-                      <td><div class="row-actions"><button class="icon-action" title="Edit product" aria-label="Edit product" (click)="editProduct(product)">✎</button><button class="icon-action danger-action" title="Delete product" aria-label="Delete product" (click)="deleteProduct(product)">×</button></div></td>
-                    </tr>
+            @if (productView === 'list') {
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>PRODUCT</th><th>UNIT</th><th>PRICE</th><th>BRAND</th><th></th></tr></thead>
+                  @for (group of productGroups; track group.categoryName) {
+                    <tbody>
+                      <tr class="category-row"><th colspan="5"><span>{{ group.categoryName }}</span><small>{{ group.products.length }} products</small></th></tr>
+                      @for (product of group.products; track product.id) {
+                        <tr>
+                          <td><div class="product-cell">@if (product.image) { <img class="product-thumb" [src]="imageSource(product.image)" [alt]="product.productName" /> } @else { <span class="product-thumb product-placeholder">▦</span> }<span><strong>{{ product.productName }}</strong><small class="subtext">ID {{ product.id }}</small></span></div></td>
+                          <td>{{ product.unitName || product.unitSymbol || '—' }}</td>
+                          <td><strong>{{ money(product.sellingPrice) }}</strong></td><td>{{ product.brandName || '—' }}</td>
+                          <td><div class="row-actions"><button class="icon-action" title="Edit product" aria-label="Edit product" (click)="editProduct(product)">✎</button><button class="icon-action danger-action" title="Delete product" aria-label="Delete product" (click)="deleteProduct(product)">×</button></div></td>
+                        </tr>
+                      }
+                    </tbody>
                   }
-                </tbody>
-              </table>
-            </div>
+                </table>
+              </div>
+            } @else {
+              <div class="product-groups">
+                @for (group of productGroups; track group.categoryName) {
+                  <section class="product-group" [attr.aria-label]="group.categoryName + ' products'">
+                    <div class="product-group-heading"><h2>{{ group.categoryName }}</h2><span>{{ group.products.length }} products</span></div>
+                    <div class="product-grid">
+                      @for (product of group.products; track product.id) {
+                        <article class="product-card">
+                          @if (product.image) { <img class="product-card-image" [src]="imageSource(product.image)" [alt]="product.productName" /> }
+                          @else { <div class="product-card-image product-placeholder">▦</div> }
+                          <div class="product-card-body">
+                            <span class="product-card-category">{{ group.categoryName }}</span>
+                            <h3>{{ product.productName }}</h3>
+                            <p>{{ product.brandName || 'No brand' }} · {{ product.unitName || product.unitSymbol || 'No unit' }}</p>
+                            <strong>{{ money(product.sellingPrice) }}</strong>
+                            <div class="row-actions"><button class="icon-action" title="Edit product" aria-label="Edit product" (click)="editProduct(product)">✎</button><button class="icon-action danger-action" title="Delete product" aria-label="Delete product" (click)="deleteProduct(product)">×</button></div>
+                          </div>
+                        </article>
+                      }
+                    </div>
+                  </section>
+                }
+              </div>
+            }
           } @else { <div class="empty-state"><span class="empty-icon">▦</span><strong>No products found</strong><p>{{ search ? 'Try another search.' : 'Add your first product to the catalog.' }}</p><button class="button primary" (click)="openNewProduct()">＋ Add product</button></div> }
         </section>
       }
@@ -224,13 +265,14 @@
           @else if (filteredRetailers.length) {
             <div class="table-wrap">
               <table>
-                <thead><tr><th>BUSINESS</th><th>CONTACT</th><th>LOCATION</th><th>PHONE</th><th>ACCOUNT</th></tr></thead>
+              <thead><tr><th>BUSINESS</th><th>CONTACT</th><th>LOCATION</th><th>PHONE</th><th>ACCOUNT</th><th></th></tr></thead>
                 <tbody>
                   @for (retailer of filteredRetailers; track retailer.id) {
                     <tr>
                       <td><div class="business-cell"><span class="user-avatar retailer-avatar">{{ initials(retailer.businessName) }}</span><span><strong>{{ retailer.businessName }}</strong><small class="subtext">Retailer #{{ retailer.id }}</small></span></div></td>
                       <td>{{ retailer.contactName }}</td><td>{{ retailer.villageCity }}{{ retailer.district ? ', ' + retailer.district : '' }}</td>
                       <td>{{ retailer.mobileNumber }}</td><td><span class="status-pill" [class.delivered]="retailer.active" [class.cancelled]="!retailer.active">{{ retailer.active ? 'ACTIVE' : 'INACTIVE' }}</span></td>
+                    <td><div class="row-actions"><button class="icon-action" title="Edit retailer" aria-label="Edit retailer" (click)="editRetailer(retailer)">✎</button><button class="icon-action danger-action" title="Disable retailer" aria-label="Disable retailer" (click)="deactivateRetailer(retailer)">×</button></div></td>
                     </tr>
                   }
                 </tbody>
@@ -307,6 +349,7 @@
 @if (modal) {
   <div class="modal-backdrop" (click)="closeModal()">
     <section class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      @if (modalError) { <div class="alert error modal-alert" role="alert"><span>{{ modalError }}</span><button aria-label="Dismiss error" (click)="modalError = ''">×</button></div> }
       @if (modal === 'order') {
         <div class="modal-heading"><div><p class="eyebrow">ORDER DETAILS</p><h2>{{ selectedOrder?.orderNumber || 'Order' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
         @if (!orderDetail) { <div class="loading-state"><span class="spinner"></span>Loading order details…</div> }
@@ -321,15 +364,16 @@
             <div><span><strong>{{ item.productName }}</strong><small>{{ item.quantity }} {{ item.unitSymbol || 'unit' }} × {{ money(item.unitPrice) }}</small></span><strong>{{ money(item.totalPrice) }}</strong></div>
           }</div>
           <div class="totals-box"><div><span>Subtotal</span><span>{{ money(orderDetail.subtotal) }}</span></div><div><span>Discount</span><span>− {{ money(orderDetail.discountAmount) }}</span></div><div><span>Tax + delivery</span><span>{{ money(orderDetail.taxAmount + orderDetail.deliveryCharge) }}</span></div><div class="total-row"><strong>Grand total</strong><strong>{{ money(orderDetail.grandTotal) }}</strong></div><div><span>Paid</span><span>{{ money(orderDetail.paidAmount) }}</span></div><div class="due-row"><strong>Balance due</strong><strong>{{ money(orderDetail.grandTotal - orderDetail.paidAmount) }}</strong></div></div>
+          <div class="detail-section-title">Status history <span>{{ orderDetail.statusHistory.length }}</span></div>
           @if (orderDetail.statusHistory.length) {
-            <div class="detail-section-title">Status history</div><div class="history-list">@for (history of orderDetail.statusHistory; track $index) { <div><span class="history-dot"></span><span><strong>{{ history.status.replaceAll('_', ' ') }}</strong><small>{{ history.remarks || '—' }} · {{ date(history.changedAt) }}</small></span></div> }</div>
-          }
+            <div class="history-list">@for (history of orderDetail.statusHistory; track $index) { <div class="history-entry"><span class="history-dot"></span><span class="history-copy"><strong>{{ history.oldStatus ? history.oldStatus.replaceAll('_', ' ') + ' → ' : '' }}{{ history.newStatus.replaceAll('_', ' ') }}</strong><small>{{ history.remarks || 'No remarks' }}{{ history.changedByName ? ' · ' + history.changedByName : '' }}</small></span><time>{{ date(history.createdAt) }}</time></div> }</div>
+          } @else { <p class="history-empty">No status changes have been recorded for this order yet.</p> }
           <div class="modal-actions-flow">
             @if (nextOrderStatus(orderDetail.orderStatus); as nextStatus) {
-              <div class="inline-action"><label>Remarks <input [(ngModel)]="orderRemarks" placeholder="Optional status remarks" /></label><button class="button primary" (click)="advanceOrder()" [disabled]="busy">{{ busy ? 'Saving…' : 'Move to ' + nextStatus.replaceAll('_', ' ') }}</button></div>
+              <div class="inline-action status-action"><label>Remarks <input [(ngModel)]="orderRemarks" placeholder="Optional status remarks" /></label><button class="button primary status-action-button" (click)="advanceOrder()" [disabled]="busy">{{ busy ? 'Saving…' : 'Move to ' + nextStatus.replaceAll('_', ' ') }}</button></div>
             }
             @if (orderDetail.grandTotal > orderDetail.paidAmount) {
-              <div class="inline-action"><label>Record order payment <input type="number" min="0.01" [max]="orderDetail.grandTotal - orderDetail.paidAmount" step="0.01" [(ngModel)]="orderPaymentAmount" placeholder="Amount in ₹" /></label><button class="button secondary" (click)="recordOrderPayment()" [disabled]="busy || !orderPaymentAmount">Record payment</button></div>
+              <form class="inline-action payment-action" (ngSubmit)="recordOrderPayment()"><label>Amount to collect <input name="orderPaymentAmount" type="number" min="0.01" [max]="orderDetail.grandTotal - orderDetail.paidAmount" step="0.01" required [(ngModel)]="orderPaymentAmount" placeholder="Amount in ₹" /></label><button class="button primary" type="submit" [disabled]="busy || !orderPaymentAmount">{{ busy ? 'Collecting…' : 'Collect payment' }}</button></form>
             }
           </div>
         }
@@ -350,16 +394,16 @@
       }
 
       @if (modal === 'retailer') {
-        <div class="modal-heading"><div><p class="eyebrow">CUSTOMER ACCOUNTS</p><h2>Add retailer</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        <div class="modal-heading"><div><p class="eyebrow">CUSTOMER ACCOUNTS</p><h2>{{ editingRetailerId ? 'Edit retailer' : 'Add retailer' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
         <form class="form-grid" (ngSubmit)="saveRetailer()" #retailerNgForm="ngForm">
           <label class="field full">Business name <input name="businessName" required [(ngModel)]="retailerForm.businessName" /></label>
           <label class="field">Contact name <input name="contactName" required [(ngModel)]="retailerForm.contactName" /></label>
           <label class="field">Mobile number <input name="mobile" type="tel" inputmode="tel" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" required [(ngModel)]="retailerForm.mobileNumber" /><small>Enter a valid 10 digit Indian mobile number.</small></label>
           <label class="field">Village / city <input name="city" required [(ngModel)]="retailerForm.villageCity" /></label>
           <label class="field">District <input name="district" required [(ngModel)]="retailerForm.district" /></label>
-          <label class="field full">Address line 1 <input name="address" required [(ngModel)]="retailerForm.addressLine1" /></label>
-          <label class="field full">Temporary password <input name="password" type="password" minlength="6" required [(ngModel)]="retailerForm.password" /></label>
-          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy || !retailerNgForm.valid">{{ busy ? 'Creating…' : 'Add retailer' }}</button></div>
+          <label class="field full">Address line 1 <input name="address" required [(ngModel)]="retailerForm.addressLine1" />@if (editingRetailerId) { <small>The retailer directory does not return the saved address. Enter the current address to keep it or provide an updated one.</small> }</label>
+          @if (!editingRetailerId) { <label class="field full">Temporary password <input name="password" type="password" minlength="8" required [(ngModel)]="retailerForm.password" /><small>Use at least 8 characters.</small></label> }
+          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy || !retailerNgForm.valid">{{ busy ? 'Saving…' : editingRetailerId ? 'Save changes' : 'Add retailer' }}</button></div>
         </form>
       }
 
@@ -372,7 +416,7 @@
           <label class="field">Payment date <input name="paymentDate" type="date" required [(ngModel)]="collectionForm.paymentDate" /></label>
           <label class="field">Reference number <input name="reference" [(ngModel)]="collectionForm.referenceNumber" placeholder="Optional" /></label>
           <label class="field full">Notes <textarea name="notes" rows="3" [(ngModel)]="collectionForm.notes" placeholder="Optional collection notes"></textarea></label>
-          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy">{{ busy ? 'Recording…' : 'Record collection' }}</button></div>
+          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy">{{ busy ? 'Collecting…' : 'Collect payment' }}</button></div>
         </form>
       }
     </section>

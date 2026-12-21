@@ -10,6 +10,7 @@ import { forkJoin, of } from 'rxjs';
 type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'retailers' | 'payments';
 type Modal = 'order' | 'product' | 'retailer' | 'collect' | null;
 interface ChartPoint { label: string; value: number; }
+interface ProductGroup { categoryName: string; products: Product[]; }
 
 const NEXT_STATUS: Record<string, string> = {
   PLACED: 'CONFIRMED',
@@ -57,8 +58,11 @@ export class AdminComponent implements OnInit {
   loading = false;
   error = '';
   notice = '';
+  modalError = '';
   search = '';
   statusFilter = 'ALL';
+  productCategoryFilter = 'ALL';
+  productView: 'list' | 'grid' = 'list';
   paymentStatusFilter = 'ALL';
   paymentMode: 'history' | 'dues' = 'history';
   paymentEntryType = 'ALL';
@@ -78,6 +82,7 @@ export class AdminComponent implements OnInit {
   selectedOrder: AdminOrder | null = null;
   selectedDue: RetailerDue | null = null;
   editingProductId: number | null = null;
+  editingRetailerId: number | null = null;
   selectedImage: File | null = null;
 
   orderRemarks = '';
@@ -120,10 +125,32 @@ export class AdminComponent implements OnInit {
   get filteredProducts(): Product[] {
     const query = this.search.trim().toLowerCase();
     return this.products.filter((product) =>
-      [product.productName, product.brandName ?? '', product.categoryName ?? '']
+      [product.productName, product.brandName ?? '', this.productCategoryName(product)]
         .join(' ')
         .toLowerCase()
-        .includes(query),
+        .includes(query) &&
+      (this.productCategoryFilter === 'ALL' ||
+        this.productCategoryName(product) === this.productCategoryFilter),
+    );
+  }
+
+  get productGroups(): ProductGroup[] {
+    const groups = new Map<string, Product[]>();
+    for (const product of this.filteredProducts) {
+      const categoryName = this.productCategoryName(product);
+      const group = groups.get(categoryName) ?? [];
+      group.push(product);
+      groups.set(categoryName, group);
+    }
+    return [...groups.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([categoryName, products]) => ({ categoryName, products }));
+  }
+
+  get hasUncategorizedProducts(): boolean {
+    return this.products.some((product) =>
+      !product.categoryName?.trim() &&
+      !this.categories.some((category) => category.id === product.categoryId),
     );
   }
 
@@ -211,8 +238,15 @@ export class AdminComponent implements OnInit {
   }
 
   loadProducts(): void {
-    this.load(() => this.api.products().subscribe({
-      next: (data) => { this.products = data; this.finishLoading(); },
+    this.load(() => forkJoin({
+      products: this.api.products(),
+      categories: this.api.categories(),
+    }).subscribe({
+      next: (result) => {
+        this.products = result.products;
+        this.categories = result.categories;
+        this.finishLoading();
+      },
       error: (error: unknown) => this.fail(error),
     }));
   }
@@ -283,6 +317,7 @@ export class AdminComponent implements OnInit {
     this.orderDetail = null;
     this.orderRemarks = '';
     this.orderPaymentAmount = null;
+    this.modalError = '';
     this.modal = 'order';
     this.api.order(order.id).subscribe({
       next: (detail) => {
@@ -290,7 +325,7 @@ export class AdminComponent implements OnInit {
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
-        this.error = this.errorMessage(error);
+        this.modalError = this.errorMessage(error);
         this.changeDetector.markForCheck();
       },
     });
@@ -319,10 +354,18 @@ export class AdminComponent implements OnInit {
       (this.orderDetail?.grandTotal ?? order?.grandTotal ?? 0) -
         (this.orderDetail?.paidAmount ?? 0),
     );
-    if (!order || !Number.isFinite(amount) || amount <= 0 ||
-        amount > balance) return;
+    if (!order) return;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      this.modalError = 'Enter a payment amount greater than zero.';
+      return;
+    }
+    if (amount > balance) {
+      this.modalError = `Payment cannot exceed the remaining balance of ${this.money(balance)}.`;
+      return;
+    }
+    this.modalError = '';
     this.mutate(() => this.api.recordOrderPayment(order.id, amount), () => {
-      this.success('Order payment recorded.');
+      this.success('Payment collected against the order.');
       this.orderPaymentAmount = null;
       this.openOrder(order);
       this.loadOrders();
@@ -332,6 +375,7 @@ export class AdminComponent implements OnInit {
   openNewProduct(): void {
     this.editingProductId = null;
     this.selectedImage = null;
+    this.modalError = '';
     this.productForm = this.emptyProductForm();
     this.modal = 'product';
     this.loadCategories();
@@ -340,6 +384,7 @@ export class AdminComponent implements OnInit {
   editProduct(product: Product): void {
     this.editingProductId = product.id;
     this.selectedImage = null;
+    this.modalError = '';
     this.productForm = {
       productName: product.productName,
       brandName: product.brandName ?? '',
@@ -359,7 +404,8 @@ export class AdminComponent implements OnInit {
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
-        this.error = this.errorMessage(error);
+        if (this.modal) this.modalError = this.errorMessage(error);
+        else this.error = this.errorMessage(error);
         this.changeDetector.markForCheck();
       },
     });
@@ -374,7 +420,11 @@ export class AdminComponent implements OnInit {
     const form = this.productForm;
     if (!form.productName.trim() || !form.categoryId || !form.unitId ||
         form.sellingPrice === null || !Number.isFinite(Number(form.sellingPrice)) ||
-        Number(form.sellingPrice) < 0) return;
+        Number(form.sellingPrice) < 0) {
+      this.modalError = 'Complete all required product fields with a valid price.';
+      return;
+    }
+    this.modalError = '';
     const payload: Record<string, unknown> = {
       categoryId: Number(form.categoryId),
       unitId: Number(form.unitId),
@@ -407,6 +457,8 @@ export class AdminComponent implements OnInit {
   }
 
   openNewRetailer(): void {
+    this.editingRetailerId = null;
+    this.modalError = '';
     this.retailerForm = {
       businessName: '',
       mobileNumber: '',
@@ -419,19 +471,55 @@ export class AdminComponent implements OnInit {
     this.modal = 'retailer';
   }
 
+  editRetailer(retailer: Retailer): void {
+    this.editingRetailerId = retailer.id;
+    this.modalError = '';
+    this.retailerForm = {
+      businessName: retailer.businessName,
+      mobileNumber: retailer.mobileNumber,
+      contactName: retailer.contactName,
+      villageCity: retailer.villageCity,
+      district: retailer.district,
+      addressLine1: retailer.addressLine1 ?? '',
+      password: '',
+    };
+    this.modal = 'retailer';
+  }
+
   saveRetailer(): void {
     const form = this.retailerForm;
-    if (Object.values(form).some((value) => !value.trim()) ||
+    if (!form.businessName.trim() || !form.contactName.trim() ||
+        !form.villageCity.trim() || !form.district.trim() ||
+        !form.addressLine1.trim() ||
         !/^[6-9][0-9]{9}$/.test(form.mobileNumber.trim()) ||
-        form.password.length < 6) return;
-    this.mutate(() => this.api.addRetailer(form), () => {
-      this.success('Retailer added.');
+        (this.editingRetailerId === null && form.password.length < 8)) {
+      this.modalError = this.editingRetailerId === null && form.password.length < 8
+        ? 'Password must be at least 8 characters.'
+        : 'Enter all required retailer details and a valid mobile number.';
+      return;
+    }
+    this.modalError = '';
+    const { password, ...details } = form;
+    const request = this.editingRetailerId === null
+      ? this.api.addRetailer({ ...details, password })
+      : this.api.updateRetailer(this.editingRetailerId, details);
+    this.mutate(() => request, () => {
+      this.success(this.editingRetailerId === null ? 'Retailer added.' : 'Retailer updated.');
       this.modal = null;
       this.loadRetailers();
     });
   }
 
+  deactivateRetailer(retailer: Retailer): void {
+    if (!window.confirm(`Disable access for "${retailer.businessName}"? This will deactivate the account.`)) return;
+    this.mutate(() => this.api.deleteRetailer(retailer.id), () => {
+      this.success('Retailer account deactivated.');
+      this.loadRetailers();
+    });
+  }
+
   openCollection(due: RetailerDue): void {
+    this.modalError = '';
     this.selectedDue = due;
     this.collectionForm = {
       amount: due.outstandingDue,
@@ -448,7 +536,11 @@ export class AdminComponent implements OnInit {
     const form = this.collectionForm;
     const amount = Number(form.amount);
     if (!due || !Number.isFinite(amount) || amount <= 0 ||
-        amount > due.outstandingDue || !form.paymentDate) return;
+        amount > due.outstandingDue || !form.paymentDate) {
+      this.modalError = 'Enter a valid amount within the outstanding balance and select a payment date.';
+      return;
+    }
+    this.modalError = '';
     this.mutate(
       () => this.api.collectPayment(due.retailerId, {
         amount,
@@ -492,7 +584,10 @@ export class AdminComponent implements OnInit {
   }
 
   closeModal(): void {
-    if (!this.busy) this.modal = null;
+    if (!this.busy) {
+      this.modal = null;
+      this.modalError = '';
+    }
   }
 
   logout(): void {
@@ -523,6 +618,7 @@ export class AdminComponent implements OnInit {
     if (this.busy) return;
     this.busy = true;
     this.error = '';
+    this.modalError = '';
     request().subscribe({
       next: () => {
         this.busy = false;
@@ -531,7 +627,9 @@ export class AdminComponent implements OnInit {
       },
       error: (error: unknown) => {
         this.busy = false;
-        this.error = this.errorMessage(error);
+        const message = this.errorMessage(error);
+        if (this.modal) this.modalError = message;
+        else this.error = message;
         this.changeDetector.markForCheck();
       },
     });
@@ -544,8 +642,12 @@ export class AdminComponent implements OnInit {
 
   private errorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      const responseMessage = error.error?.message ?? error.error?.error;
-      if (typeof responseMessage === 'string' && responseMessage) return responseMessage;
+      const responseMessage = typeof error.error === 'string'
+        ? error.error
+        : error.error?.message ?? error.error?.detail ?? error.error?.error;
+      if (typeof responseMessage === 'string' && responseMessage.trim()) {
+        return responseMessage.trim();
+      }
       if (error.status === 0) return 'Unable to reach the API. Check the connection and server CORS configuration.';
       if (error.status === 401) return 'Session expired. Please sign in again.';
       if (error.status === 403) return 'You are not authorized to perform this action.';
@@ -578,6 +680,12 @@ export class AdminComponent implements OnInit {
   private today(): string {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  private productCategoryName(product: Product): string {
+    return product.categoryName?.trim() ||
+      this.categories.find((category) => category.id === product.categoryId)?.name ||
+      'Uncategorized';
   }
 
   barHeight(value: number, points: ChartPoint[]): number {
