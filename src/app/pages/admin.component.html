@@ -207,13 +207,14 @@
             @if (productView === 'list') {
               <div class="table-wrap">
                 <table>
-                  <thead><tr><th>PRODUCT</th><th>UNIT</th><th>PRICE</th><th>BRAND</th><th></th></tr></thead>
+                  <thead><tr><th>PRODUCT</th><th>DESCRIPTION</th><th>UNIT</th><th>PRICE</th><th>BRAND</th><th></th></tr></thead>
                   @for (group of productGroups; track group.categoryName) {
                     <tbody>
-                      <tr class="category-row"><th colspan="5"><span>{{ group.categoryName }}</span><small>{{ group.products.length }} products</small></th></tr>
+                      <tr class="category-row"><th colspan="6"><span>{{ group.categoryName }}</span><small>{{ group.products.length }} products</small></th></tr>
                       @for (product of group.products; track product.id) {
                         <tr>
                           <td><div class="product-cell">@if (product.image) { <img class="product-thumb" [src]="imageSource(product.image)" [alt]="product.productName" /> } @else { <span class="product-thumb product-placeholder">▦</span> }<span><strong>{{ product.productName }}</strong><small class="subtext">ID {{ product.id }}</small></span></div></td>
+                          <td class="product-description">{{ product.description || '—' }}</td>
                           <td>{{ product.unitName || product.unitSymbol || '—' }}</td>
                           <td><strong>{{ money(product.sellingPrice) }}</strong></td><td>{{ product.brandName || '—' }}</td>
                           <td><div class="row-actions"><button class="icon-action" title="Edit product" aria-label="Edit product" (click)="editProduct(product)">✎</button><button class="icon-action danger-action" title="Delete product" aria-label="Delete product" (click)="deleteProduct(product)">×</button></div></td>
@@ -236,6 +237,7 @@
                           <div class="product-card-body">
                             <span class="product-card-category">{{ group.categoryName }}</span>
                             <h3>{{ product.productName }}</h3>
+                            <p class="product-card-description">{{ product.description || 'No description' }}</p>
                             <p>{{ product.brandName || 'No brand' }} · {{ product.unitName || product.unitSymbol || 'No unit' }}</p>
                             <strong>{{ money(product.sellingPrice) }}</strong>
                             <div class="row-actions"><button class="icon-action" title="Edit product" aria-label="Edit product" (click)="editProduct(product)">✎</button><button class="icon-action danger-action" title="Delete product" aria-label="Delete product" (click)="deleteProduct(product)">×</button></div>
