@@ -341,17 +341,116 @@
           }
         </section>
       }
+
+      @if (section === 'announcements') {
+        <section class="page-heading">
+          <div>
+            <p class="eyebrow">RETAILER COMMUNICATION</p>
+            <h1>Publish an announcement</h1>
+            <p class="page-description">Share an offer or important update with active retailers.</p>
+          </div>
+        </section>
+        <section class="announcement-card">
+          <div class="announcement-intro">
+            <span class="announcement-icon">◉</span>
+            <div><h2>New offer or announcement</h2><p>This message will appear in retailer notifications.</p></div>
+          </div>
+          @if (announcementError) {
+            <div class="alert error" role="alert"><span>{{ announcementError }}</span><button aria-label="Dismiss error" (click)="announcementError = ''">×</button></div>
+          }
+          <form class="announcement-form" (ngSubmit)="publishAnnouncement()">
+            <label class="field">Title
+              <input name="announcementTitle" required maxlength="120" [(ngModel)]="announcementForm.title" placeholder="e.g. Weekly offer" />
+              <small>{{ announcementForm.title.length }}/120 characters</small>
+            </label>
+            <label class="field">Message
+              <textarea name="announcementBody" required maxlength="2000" rows="7" [(ngModel)]="announcementForm.body" placeholder="Describe the offer or announcement for retailers"></textarea>
+              <small>{{ announcementForm.body.length }}/2000 characters</small>
+            </label>
+            <div class="announcement-footer">
+              <span>Sent to all active retailer accounts.</span>
+              <button class="button primary" type="submit" [disabled]="announcementBusy">
+                {{ announcementBusy ? 'Publishing…' : 'Publish announcement' }}
+              </button>
+            </div>
+          </form>
+        </section>
+      }
     </main>
     <footer class="app-footer"><span>© VyaparSathi</span><span>Admin operations portal</span></footer>
   </div>
 </div>
+
+<button
+  class="notification-fab"
+  type="button"
+  aria-label="Open notifications"
+  [attr.aria-expanded]="notificationsOpen"
+  (click)="toggleNotifications()">
+  <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+    <path d="M10 21h4" />
+  </svg>
+  @if (unreadNotificationCount > 0) {
+    <span class="notification-badge">{{ unreadNotificationCount > 99 ? '99+' : unreadNotificationCount }}</span>
+  }
+</button>
+
+@if (notificationsOpen) {
+  <section class="notification-popover" role="dialog" aria-modal="false" aria-labelledby="notification-title">
+    <header class="notification-header">
+      <div>
+        <h2 id="notification-title">Notifications</h2>
+        <p>{{ unreadNotificationCount }} unread</p>
+      </div>
+      <div class="notification-header-actions">
+        <button type="button" class="notification-text-button" (click)="loadNotifications()" [disabled]="notificationsLoading">Refresh</button>
+        <button type="button" class="notification-text-button" (click)="markAllNotificationsRead()" [disabled]="markingAllNotifications || unreadNotificationCount === 0">Mark all read</button>
+        <button type="button" class="notification-close" aria-label="Close notifications" (click)="notificationsOpen = false">×</button>
+      </div>
+    </header>
+    @if (notificationError) {
+      <div class="notification-error" role="alert">{{ notificationError }}</div>
+    }
+    <div class="notification-list">
+      @if (notificationsLoading && !notifications.length) {
+        <div class="notification-empty"><span class="spinner"></span>Loading notifications…</div>
+      } @else if (notifications.length) {
+        @for (notification of notifications; track notification.id) {
+          <button
+            type="button"
+            class="notification-item"
+            [class.notification-unread]="!notification.read"
+            [disabled]="notificationActionId === notification.id"
+            (click)="openNotification(notification)">
+            <span class="notification-state" aria-hidden="true"></span>
+            <span class="notification-copy">
+              <strong>{{ notification.title }}</strong>
+              <span>{{ notification.body }}</span>
+              <small>{{ notification.eventType.replaceAll('_', ' ') }} · {{ date(notification.createdAt) }}</small>
+            </span>
+          </button>
+        }
+      } @else if (!notificationError) {
+        <div class="notification-empty"><strong>You’re all caught up</strong><span>New admin notifications will appear here.</span></div>
+      }
+    </div>
+    @if (notifications.length < notificationTotal) {
+      <footer class="notification-footer">
+        <button type="button" class="notification-text-button" (click)="loadNotifications(false)" [disabled]="notificationsLoading">
+          {{ notificationsLoading ? 'Loading…' : 'Load more' }}
+        </button>
+      </footer>
+    }
+  </section>
+}
 
 @if (modal) {
   <div class="modal-backdrop" (click)="closeModal()">
     <section class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       @if (modalError) { <div class="alert error modal-alert" role="alert"><span>{{ modalError }}</span><button aria-label="Dismiss error" (click)="modalError = ''">×</button></div> }
       @if (modal === 'order') {
-        <div class="modal-heading"><div><p class="eyebrow">ORDER DETAILS</p><h2>{{ selectedOrder?.orderNumber || 'Order' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        <div class="modal-heading"><div><p class="eyebrow">ORDER DETAILS</p><h2>{{ orderDetail?.orderNumber || selectedOrder?.orderNumber || 'Order' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
         @if (!orderDetail) { <div class="loading-state"><span class="spinner"></span>Loading order details…</div> }
         @else {
           <div class="order-summary-line"><span class="status-pill">{{ orderDetail.orderStatus.replaceAll('_', ' ') }}</span><span class="status-pill payment-pill" [class.paid]="orderDetail.paymentStatus === 'PAID'">{{ orderDetail.paymentStatus.replaceAll('_', ' ') }}</span><span class="muted">{{ date(orderDetail.placedAt) }}</span></div>

@@ -107,9 +107,65 @@ export interface RetailerDue {
   outstandingDue: number;
 }
 
+export interface AdminNotification {
+  id: number;
+  eventType: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  createdAt: string;
+  readAt: string | null;
+  read: boolean;
+}
+
+export interface NotificationPage {
+  items: AdminNotification[];
+  total: number;
+  unreadCount: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AnnouncementResponse {
+  announcementId: number;
+  title: string;
+  body: string;
+  recipientCount: number;
+  message: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   private readonly http = inject(HttpClient);
+
+  notifications(limit = 20, offset = 0, unreadOnly = false): Observable<NotificationPage> {
+    const params = new HttpParams()
+      .set('limit', limit)
+      .set('offset', offset)
+      .set('unreadOnly', unreadOnly);
+    return this.http.get<NotificationPage>(`${API_BASE_URL}/notifications`, { params });
+  }
+
+  markNotificationRead(notificationId: number): Observable<{ notificationId: number; read: boolean }> {
+    return this.http.patch<{ notificationId: number; read: boolean }>(
+      `${API_BASE_URL}/notifications/${notificationId}/read`,
+      null,
+    );
+  }
+
+  markAllNotificationsRead(): Observable<{ updatedCount: number }> {
+    return this.http.patch<{ updatedCount: number }>(
+      `${API_BASE_URL}/notifications/read-all`,
+      null,
+    );
+  }
+
+  publishAnnouncement(title: string, body: string): Observable<AnnouncementResponse> {
+    return this.http.post<AnnouncementResponse>(`${API_BASE_URL}/admin/announcements`, {
+      title,
+      body,
+    });
+  }
 
   orders(): Observable<AdminOrder[]> {
     return this.http.get<AdminOrder[]>(`${API_BASE_URL}/admin/orders`);

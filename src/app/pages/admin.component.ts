@@ -3,11 +3,20 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AdminApiService, AdminOrder, AdminOrderDetail, PaymentEntry, Product, Retailer, RetailerDue } from '../core/admin-api.service';
+import {
+  AdminApiService,
+  AdminNotification,
+  AdminOrder,
+  AdminOrderDetail,
+  PaymentEntry,
+  Product,
+  Retailer,
+  RetailerDue,
+} from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { forkJoin, of } from 'rxjs';
 
-type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'retailers' | 'payments';
+type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'retailers' | 'payments' | 'announcements';
 type Modal = 'order' | 'product' | 'retailer' | 'collect' | null;
 interface ChartPoint { label: string; value: number; }
 interface ProductGroup { categoryName: string; products: Product[]; }
@@ -49,11 +58,23 @@ export class AdminComponent implements OnInit {
     { id: 'products', label: 'Products', icon: '▦' },
     { id: 'retailers', label: 'Retailers', icon: '♙' },
     { id: 'payments', label: 'Payments', icon: '₹' },
+    { id: 'announcements', label: 'Announcements', icon: '◉' },
   ];
 
   section: Section = 'overview';
   modal: Modal = null;
   mobileNavOpen = false;
+  notificationsOpen = false;
+  notificationsLoading = false;
+  notificationError = '';
+  notificationActionId: number | null = null;
+  markingAllNotifications = false;
+  notifications: AdminNotification[] = [];
+  notificationTotal = 0;
+  unreadNotificationCount = 0;
+  announcementBusy = false;
+  announcementError = '';
+  announcementForm = { title: '', body: '' };
   busy = false;
   loading = false;
   error = '';
@@ -209,7 +230,9 @@ export class AdminComponent implements OnInit {
     return [...new Set(this.orders.map((order) => order.paymentStatus).filter(Boolean))].sort();
   }
 
-  ngOnInit(): void {}
+  ngOnInit(): void {
+    this.loadNotifications();
+  }
 
   navigate(section: Section): void {
     this.section = section;
@@ -222,6 +245,125 @@ export class AdminComponent implements OnInit {
     if (section === 'products') this.loadProducts();
     if (section === 'retailers') this.loadRetailers();
     if (section === 'payments') this.loadPayments();
+  }
+
+  toggleNotifications(): void {
+    this.notificationsOpen = !this.notificationsOpen;
+    if (this.notificationsOpen) this.loadNotifications();
+  }
+
+  loadNotifications(reset = true): void {
+    if (this.notificationsLoading) return;
+    const offset = reset ? 0 : this.notifications.length;
+    this.notificationsLoading = true;
+    this.notificationError = '';
+    this.api.notifications(20, offset).subscribe({
+      next: (page) => {
+        this.notifications = reset ? page.items : [...this.notifications, ...page.items];
+        this.notificationTotal = page.total;
+        this.unreadNotificationCount = page.unreadCount;
+        this.notificationsLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.notificationError = this.errorMessage(error);
+        this.notificationsLoading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  openNotification(notification: AdminNotification): void {
+    if (!notification.read) {
+      this.notificationActionId = notification.id;
+      this.api.markNotificationRead(notification.id).subscribe({
+        next: () => {
+          this.notifications = this.notifications.map((item) =>
+            item.id === notification.id ? { ...item, read: true, readAt: new Date().toISOString() } : item,
+          );
+          this.unreadNotificationCount = Math.max(0, this.unreadNotificationCount - 1);
+          this.notificationActionId = null;
+          this.changeDetector.markForCheck();
+        },
+        error: (error: unknown) => {
+          this.notificationError = this.errorMessage(error);
+          this.notificationActionId = null;
+          this.changeDetector.markForCheck();
+        },
+      });
+    }
+
+    const orderId = notification.data?.['orderId'];
+    if (notification.eventType === 'NEW_ORDER' && typeof orderId === 'number') {
+      this.navigate('orders');
+      this.selectedOrder = null;
+      this.orderDetail = null;
+      this.modalError = '';
+      this.modal = 'order';
+      this.api.order(orderId).subscribe({
+        next: (detail) => {
+          this.orderDetail = detail;
+          this.changeDetector.markForCheck();
+        },
+        error: (error: unknown) => {
+          this.modalError = this.errorMessage(error);
+          this.changeDetector.markForCheck();
+        },
+      });
+    }
+  }
+
+  markAllNotificationsRead(): void {
+    if (this.markingAllNotifications || this.unreadNotificationCount === 0) return;
+    this.markingAllNotifications = true;
+    this.notificationError = '';
+    this.api.markAllNotificationsRead().subscribe({
+      next: () => {
+        this.notifications = this.notifications.map((notification) => ({
+          ...notification,
+          read: true,
+          readAt: notification.readAt ?? new Date().toISOString(),
+        }));
+        this.unreadNotificationCount = 0;
+        this.markingAllNotifications = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.notificationError = this.errorMessage(error);
+        this.markingAllNotifications = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  publishAnnouncement(): void {
+    const title = this.announcementForm.title.trim();
+    const body = this.announcementForm.body.trim();
+    if (!title || !body) {
+      this.announcementError = 'Enter a title and message before publishing.';
+      return;
+    }
+    if (title.length > 120 || body.length > 2000) {
+      this.announcementError = 'Title must be 120 characters or fewer and message 2000 or fewer.';
+      return;
+    }
+
+    this.announcementBusy = true;
+    this.announcementError = '';
+    this.api.publishAnnouncement(title, body).subscribe({
+      next: (result) => {
+        this.announcementForm = { title: '', body: '' };
+        this.notice = `${result.message} to ${result.recipientCount} retailers.`;
+        this.error = '';
+        this.announcementBusy = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.announcementError = this.errorMessage(error);
+        this.announcementBusy = false;
+        this.changeDetector.markForCheck();
+      },
+    });
   }
 
   loadOrders(): void {
