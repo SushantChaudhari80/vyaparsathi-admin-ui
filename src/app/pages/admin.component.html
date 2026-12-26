@@ -47,13 +47,50 @@
       }
 
       @if (section === 'overview') {
-        <section class="page-heading overview-heading">
-          <div>
-            <p class="eyebrow">ADMINISTRATION</p>
-            <h1>Good day, {{ displayName.split(' ')[0] }}</h1>
-            <p class="page-description">Manage orders, catalog, retailer accounts, and collections from one place.</p>
+        <section class="greeting-carousel" aria-label="Administration workspace overview"
+          (mouseenter)="stopGreetingCarousel()" (mouseleave)="startGreetingCarousel()">
+          <span class="greeting-orb greeting-orb-one"></span>
+          <span class="greeting-orb greeting-orb-two"></span>
+          <div class="greeting-slides">
+            @for (slide of greetingSlides; track slide.eyebrow; let i = $index) {
+              <article class="greeting-slide" [class.active]="greetingSlide === i" [attr.aria-hidden]="greetingSlide !== i">
+                <div class="greeting-copy">
+                  <span class="greeting-eyebrow">{{ slide.eyebrow }}</span>
+                  <h1>{{ i === 0 ? 'Good day, ' + displayName.split(' ')[0] : slide.title }} <span>{{ i === 0 ? '' : slide.highlight }}</span></h1>
+                  <p>{{ slide.description }}</p>
+                  <button class="greeting-action" (click)="navigate(slide.actionSection)">
+                    {{ slide.actionLabel }} <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <div class="greeting-visual" aria-hidden="true">
+                  <div class="greeting-preview">
+                    <div class="greeting-preview-head">
+                      <span class="greeting-preview-icon">{{ slide.icon }}</span>
+                      <div><small>VyaparSathi</small><strong>{{ slide.eyebrow }}</strong></div>
+                      <span class="greeting-live"><i></i> Live</span>
+                    </div>
+                    <div class="greeting-preview-row">
+                      <span>Workspace status</span>
+                      <strong>Up to date</strong>
+                    </div>
+                    <div class="greeting-preview-row">
+                      <span>Admin access</span>
+                      <strong>Authorized</strong>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            }
           </div>
-          <div class="today-badge"><span class="secure-dot"></span> Admin workspace</div>
+          <button class="greeting-arrow greeting-prev" type="button" aria-label="Previous overview" (click)="previousGreetingSlide()">‹</button>
+          <button class="greeting-arrow greeting-next" type="button" aria-label="Next overview" (click)="nextGreetingSlide()">›</button>
+          <div class="greeting-dots" role="tablist" aria-label="Choose overview">
+            @for (slide of greetingSlides; track slide.eyebrow; let i = $index) {
+              <button type="button" role="tab" [class.active]="greetingSlide === i"
+                [attr.aria-selected]="greetingSlide === i" [attr.aria-label]="'Show ' + slide.eyebrow"
+                (click)="showGreetingSlide(i)"></button>
+            }
+          </div>
         </section>
         <section class="overview-grid" aria-label="Admin operations">
           <button class="overview-card" (click)="navigate('orders')">

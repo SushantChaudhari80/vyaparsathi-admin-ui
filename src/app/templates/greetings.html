@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://googleapis.com" />
+  <link rel="preconnect" href="https://gstatic.com" crossorigin />
+  <link href="https://googleapis.com" rel="stylesheet" />
+
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #042f2e;
+      --primary-mid: #115e59;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+      --mint: #5eead4;
+      --text-white: #ffffff;
+      --text-soft: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Noto Sans Devanagari', sans-serif;
+      background: #f1f5f9;
+      padding: 24px 16px;
+      color: #0f172a;
+    }
+
+    /* मुख्य कॅरोसेल कंटेनर */
+    .vs-carousel {
+      max-width: 1240px;
+      margin: 0 auto;
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      background: radial-gradient(circle at 85% 20%, #0d9488 0%, #064e3b 45%, #022c22 100%);
+      box-shadow: 0 24px 50px -12px rgba(4, 47, 46, 0.35);
+      min-height: 460px;
+      display: flex;
+      align-items: center;
+    }
+
+    /* बॅकग्राउंडमधील ॲनिमेटेड डेकोरेटिव्ह वर्तुळे */
+    .bg-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(50px);
+      opacity: 0.28;
+      pointer-events: none;
+      animation: floatOrb 8s ease-in-out infinite alternate;
+    }
+    .orb-1 {
+      width: 340px;
+      height: 340px;
+      background: #2dd4bf;
+      top: -80px;
+      right: 10%;
+    }
+    .orb-2 {
+      width: 260px;
+      height: 260px;
+      background: #f59e0b;
+      bottom: -90px;
+      left: 35%;
+      animation-delay: 2s;
+    }
+
+    @keyframes floatOrb {
+      from { transform: translate(0, 0) scale(1); }
+      to { transform: translate(-25px, 20px) scale(1.12); }
+    }
+
+    /* स्लाईड्स ट्रॅक */
+    .vs-slides {
+      position: relative;
+      width: 100%;
+      min-height: 460px;
+    }
+
+    .vs-slide {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      align-items: center;
+      gap: 32px;
+      padding: 48px 72px 72px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    .vs-slide.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      position: relative;
+    }
+
+    /* डावीकडील मजकूर ॲनिमेशन */
+    .slide-text > * {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .vs-slide.active .slide-text > *:nth-child(1) { opacity: 1; transform: translateY(0); transition-delay: 0.1s; }
+    .vs-slide.active .slide-text > *:nth-child(2) { opacity: 1; transform: translateY(0); transition-delay: 0.22s; }
+    .vs-slide.active .slide-text > *:nth-child(3) { opacity: 1; transform: translateY(0); transition-delay: 0.34s; }
+    .vs-slide.active .slide-text > *:nth-child(4) { opacity: 1; transform: translateY(0); transition-delay: 0.44s; }
+
+    .vs-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(94, 234, 212, 0.35);
+      color: #fde68a;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .vs-heading {
+      font-size: clamp(1.75rem, 3vw, 2.6rem);
+      font-weight: 800;
+      color: var(--text-white);
+      line-height: 1.28;
+      margin-bottom: 14px;
+    }
+
+    .vs-heading span {
+      color: #5eead4;
+    }
+
+    .vs-subtext {
+      font-size: 1.05rem;
+      line-height: 1.65;
+      color: var(--text-soft);
+      margin-bottom: 26px;
+      max-width: 540px;
+    }
+
+    .vs-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .btn-gold {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 13px 26px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: 0 10px 24px rgba(245, 158, 11, 0.3);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .btn-gold:hover {
+      background: var(--accent-hover);
+      transform: translateY(-2px);
+    }
+
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 13px 22px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.2s ease;
+    }
+
+    .btn-glass:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* उजवीकडील शुद्ध CSS ॲनिमेटेड मॉकअप कार्ड्स (इमेजशिवाय) */
+    .slide-visual {
+      opacity: 0;
+      transform: translateX(30px) scale(0.96);
+      transition: opacity 0.7s ease 0.25s, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+    }
+
+    .vs-slide.active .slide-visual {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+
+    .ui-card {
+      background: rgba(255, 255, 255, 0.97);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.28);
+      color: #0f172a;
+      animation: cardFloat 4.5s ease-in-out infinite;
+    }
+
+    @keyframes cardFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .ui-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .ui-card-title {
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: #064e3b;
+    }
+
+    .status-badge {
+      background: #dcfce7;
+      color: #15803d;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .ui-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 10px 14px;
+      border-radius: 12px;
+      margin-bottom: 10px;
+      font-size: 0.88rem;
+    }
+
+    .ui-row strong {
+      display: block;
+      color: #0f172a;
+      font-size: 0.92rem;
+    }
+
+    .ui-row small {
+      color: #64748b;
+    }
+
+    .price-tag {
+      font-weight: 800;
+      color: #0f766e;
+      font-size: 0.95rem;
+    }
+
+    .ui-footer-bar {
+      margin-top: 14px;
+      background: #064e3b;
+      color: #ffffff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    /* ट्रॅकिंग स्टेप्स UI (स्लाईड २ साठी) */
+    .track-step {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px dashed #e2e8f0;
+      font-size: 0.9rem;
+    }
+    .track-step:last-child { border-bottom: none; }
+    .step-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #10b981;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 0.75rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .step-dot.pulse {
+      background: #f59e0b;
+      box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.25);
+    }
+
+    /* नेव्हिगेशन बटणे */
+    .nav-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 10;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(2, 44, 34, 0.65);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: all 0.25s ease;
+    }
+    .nav-arrow:hover {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .prev-arrow { left: 16px; }
+    .next-arrow { right: 16px; }
+
+    /* खालचे प्रोग्रेस डॉट्स */
+    .vs-bottom-bar {
+      position: absolute;
+      bottom: 20px;
+      left: 72px;
+      right: 72px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .vs-dots {
+      display: flex;
+      gap: 10px;
+    }
+
+    .vs-dot {
+      width: 32px;
+      height: 5px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(255, 255, 255, 0.28);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: width 0.3s ease;
+    }
+
+    .vs-dot.active {
+      width: 56px;
+    }
+
+    .vs-dot.active::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--accent);
+      animation: fillProgress 5s linear forwards;
+    }
+
+    .vs-carousel:hover .vs-dot.active::after {
+      animation-play-state: paused;
+    }
+
+    @keyframes fillProgress {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(0); }
+    }
+
+    .powered-by {
+      font-size: 0.82rem;
+      color: rgba(255, 255, 255, 0.78);
+      font-weight: 600;
+    }
+
+    /* मोबाईल रिस्पॉन्सिव्ह डिझाइन */
+    @media (max-width: 900px) {
+      .vs-slide {
+        grid-template-columns: 1fr;
+        padding: 36px 24px 76px;
+        gap: 24px;
+      }
+      .vs-bottom-bar {
+        left: 24px;
+        right: 24px;
+      }
+      .nav-arrow {
+        top: auto;
+        bottom: 14px;
+        transform: none;
+        width: 38px;
+        height: 38px;
+      }
+      .prev-arrow { left: auto; right: 64px; }
+      .next-arrow { right: 20px; }
+      .powered-by { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <section class="vs-carousel" id="vsCarousel" aria-label="व्यापार साथी फीचर्स">
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+
+    <div class="vs-slides">
+
+      <!-- स्लाईड १: सोपे होलसेल ऑर्डरिंग -->
+      <div class="vs-slide active">
+        <div class="slide-text">
+          <span class="vs-pill">⚡ व्यापार साथी (Vyapar Sathi) • B2B ॲप</span>
+          <h1 class="vs-heading">होलसेल माल मागवणे आता झाले <span>अत्यंत सोपे आणि जलद!</span></h1>
+          <p class="vs-subtext">
+            L&amp;T, Havells, Polycab सह २२९+ ब्रँडेड इलेक्ट्रिक आणि हार्डवेअर प्रॉडक्ट्स थेट होलसेल दरात काही सेकंदांत ऑर्डर करा.
+          </p>
+          <div class="vs-btns">
+            <a href="#order" class="btn-gold">आत्ताच ऑर्डर करा →</a>
+            <a href="#catalog" class="btn-glass">प्रॉडक्ट लिस्ट पहा</a>
+          </div>
+        </div>
+
+        <div class="slide-visual">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <span class="ui-card-title">🛒 झटपट बल्क ऑर्डर कार्ट</span>
+              <span class="status-badge">होलसेल दर लागू</span>
+            </div>
+            <div class="ui-row">
+              <div>
+                <strong>L&amp;T DOL मोटर स्टार्टर</strong>
+                <small>प्रमाण: ५ नग × ₹१,४००</small>
+              </div>
+              <span class="price-tag">₹७,०००</span>
+            </div>
+            <div class="ui-row">
+              <div>
+                <strong>Havells DP फ्युज युनिट</strong>
+                <small>प्रमाण: १० नग × ₹१,२५०</small>
+              </div>
+              <span class="price-tag">₹१२,५००</span>
+            </div>
+            <div class="ui-footer-bar">
+              <span>एकूण ऑर्डर रक्कम (COD)</span>
+              <span>₹१९,५००.०० ✅</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- स्लाईड २: लाईव्ह ऑर्डर ट्रॅकिंग -->
+      <div class="vs-slide">
+        <div class="slide-text">
+          <span class="vs-pill">🚚 रिअल-टाईम ऑर्डर ट्रॅकिंग</span>
+          <h2 class="vs-heading">ऑर्डर कन्फर्मपासून <span>डिस्पॅचपर्यंत प्रत्येक अपडेट</span> थेट मोबाईलवर!</h2>
+          <p class="vs-subtext">
+            तुमची ऑर्डर पॅक झाली का आणि कधी निघणार याचे झटपट पुश नोटिफिकेशन मिळवा. फोन करून विचारण्याची गरज नाही.
+          </p>
+          <div class="vs-btns">
+            <a href="#track" class="btn-gold">ऑर्डर स्टेटस पहा →</a>
+            <a href="#offers" class="btn-glass">खास डिस्काउंट ऑफर्स</a>
+          </div>
+        </div>
+
+        <div class="slide-visual">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <span class="ui-card-title">📦 ऑर्डर #VS-6DD02F98</span>
+              <span class="status-badge">डिस्पॅचसाठी तयार</span>
+            </div>
+            <div class="track-step">
+              <span class="step-dot">✓</span>
+              <div><strong>ऑर्डर नोंदवली गेली (Placed)</strong><br><small>यशस्वीरित्या प्राप्त झाली</small></div>
+            </div>
+            <div class="track-step">
+              <span class="step-dot">✓</span>
+              <div><strong>ऑर्डर कन्फर्म आणि पॅकिंग पूर्ण</strong><br><small>सर्व आयटम्स तपासले गेले</small></div>
+            </div>
+            <div class="track-step">
+              <span class="step-dot pulse">🚚</span>
+              <div><strong>रेडी फॉर डिस्पॅच (Ready for Dispatch)</strong><br><small>लवकरच तुमच्या दुकानात पोहोचेल</small></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- स्लाईड ३: डिजिटल खाते आणि पेमेंट हिशोब -->
+      <div class="vs-slide">
+        <div class="slide-text">
+          <span class="vs-pill">📊 स्मार्ट ERP आणि डिजिटल हिशोब</span>
+          <h2 class="vs-heading">कॅश ऑन डिलिव्हरी (COD) आणि <span>प्रत्येक पेमेंटचा चोख हिशोब</span></h2>
+          <p class="vs-subtext">
+            जमा झालेले पेमेंट, बाकी रक्कम (Outstanding Dues) आणि जुन्या बिलांची संपूर्ण माहिती एका क्लिकवर पारदर्शकपणे पहा.
+          </p>
+          <div class="vs-btns">
+            <a href="#ledger" class="btn-gold">पेमेंट हिस्ट्री पहा →</a>
+            <a href="#support" class="btn-glass">मदत केंद्र</a>
+          </div>
+        </div>
+
+        <div class="slide-visual">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <span class="ui-card-title">💳 डिजिटल पेमेंट लेजर (खाते)</span>
+              <span class="status-badge">१००% अचूक हिशोब</span>
+            </div>
+            <div class="ui-row">
+              <div>
+                <strong>ऑर्डर #VS-6DD02F98 (COD)</strong>
+                <small>पेमेंट पूर्ण जमा झाले</small>
+              </div>
+              <span class="price-tag" style="color:#15803d;">+ ₹१९,५०० जमा</span>
+            </div>
+            <div class="ui-row">
+              <div>
+                <strong>मागील शिल्लक बाकी (Pending Due)</strong>
+                <small>नवीन ऑर्डरपूर्वीची रक्कम</small>
+              </div>
+              <span class="price-tag" style="color:#d97706;">₹३,४०० बाकी</span>
+            </div>
+            <div class="ui-footer-bar">
+              <span>सध्याची एकूण बाकी रक्कम</span>
+              <span>₹३,४००.००</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- स्लाईड ४: तन्वी सॉफ्टवेअर सोल्यूशन -->
+      <div class="vs-slide">
+        <div class="slide-text">
+          <span class="vs-pill">🚀 तन्वी सॉफ्टवेअर सोल्यूशन निर्मित</span>
+          <h2 class="vs-heading">तुमचे दुकान बनवा स्मार्ट — <span>व्यापार साथी</span> सोबत!</h2>
+          <p class="vs-subtext">
+            महाराष्ट्रातील हार्डवेअर आणि इलेक्ट्रिक दुकानदारांसाठी खास बनवलेले आधुनिक B2B ऑर्डरिंग आणि डिस्ट्रिब्युशन ERP ॲप.
+          </p>
+          <div class="vs-btns">
+            <a href="#register" class="btn-gold">आजच मोफत जॉईन करा →</a>
+            <a href="#contact" class="btn-glass">संपर्क साधा</a>
+          </div>
+        </div>
+
+        <div class="slide-visual">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <span class="ui-card-title">🏪 दुकानदार फायदे (Retailer Benefits)</span>
+              <span class="status-badge">महाराष्ट्रभर सेवा</span>
+            </div>
+            <div class="ui-row">
+              <div>
+                <strong>वेळेची मोठी बचत</strong>
+                <small>२४ तास कधीही मोबाईलवरून ऑर्डर करा</small>
+              </div>
+              <span class="price-tag">⚡ फास्ट</span>
+            </div>
+            <div class="ui-row">
+              <div>
+                <strong>खास डीलर ऑफर्स आणि स्कीम्स</strong>
+                <small>मोठ्या ऑर्डरवर जादा सूट</small>
+              </div>
+              <span class="price-tag">🎁 ऑफर्स</span>
+            </div>
+            <div class="ui-footer-bar">
+              <span>Tanvi Software Solution</span>
+              <span>विश्वासू ERP पार्टनर 🤝</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- बाजूचे ॲरो बटणे -->
+    <button class="nav-arrow prev-arrow" id="prevSlide" aria-label="मागील स्लाईड">&#10094;</button>
+    <button class="nav-arrow next-arrow" id="nextSlide" aria-label="पुढील स्लाईड">&#10095;</button>
+
+    <!-- खालचे प्रोग्रेस डॉट्स -->
+    <div class="vs-bottom-bar">
+      <div class="vs-dots" id="vsDots"></div>
+      <span class="powered-by">निर्मिती: तन्वी सॉफ्टवेअर सोल्यूशन (Tanvi Software Solution)</span>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      const carousel = document.getElementById('vsCarousel');
+      const slides = Array.from(carousel.querySelectorAll('.vs-slide'));
+      const dotsWrap = document.getElementById('vsDots');
+      const prevBtn = document.getElementById('prevSlide');
+      const nextBtn = document.getElementById('nextSlide');
+
+      let current = 0;
+      let timer = null;
+      const delay = 5000;
+
+      // डॉट्स तयार करणे
+      slides.forEach((_, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'vs-dot' + (i === 0 ? ' active' : '');
+        btn.setAttribute('aria-label', 'स्लाईड ' + (i + 1));
+        btn.addEventListener('click', () => showSlide(i));
+        dotsWrap.appendChild(btn);
+      });
+
+      const dots = Array.from(dotsWrap.querySelectorAll('.vs-dot'));
+
+      function showSlide(index) {
+        slides[current].classList.remove('active');
+        dots[current].classList.remove('active');
+
+        current = (index + slides.length) % slides.length;
+
+        slides[current].classList.add('active');
+        dots[current].classList.add('active');
+        restartAutoPlay();
+      }
+
+      function next() { showSlide(current + 1); }
+      function prev() { showSlide(current - 1); }
+
+      function startAutoPlay() {
+        timer = setInterval(next, delay);
+      }
+
+      function restartAutoPlay() {
+        clearInterval(timer);
+        startAutoPlay();
+      }
+
+      nextBtn.addEventListener('click', next);
+      prevBtn.addEventListener('click', prev);
+
+      // माऊस नेल्यावर ऑटो-प्ले थांबवणे
+      carousel.addEventListener('mouseenter', () => clearInterval(timer));
+      carousel.addEventListener('mouseleave', startAutoPlay);
+
+      // मोबाईल स्वाइप सपोर्ट
+      let startX = 0;
+      carousel.addEventListener('touchstart', (e) => {
+        startX = e.changedTouches[0].screenX;
+      }, { passive: true });
+
+      carousel.addEventListener('touchend', (e) => {
+        const endX = e.changedTouches[0].screenX;
+        if (startX - endX > 45) next();
+        if (endX - startX > 45) prev();
+      }, { passive: true });
+
+      startAutoPlay();
+    })();
+  </script>
+</body>
+</html>

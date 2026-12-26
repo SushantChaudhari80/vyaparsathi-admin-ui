@@ -54,6 +54,55 @@ export class AdminComponent implements OnInit {
   private notificationAudioContext: AudioContext | null = null;
   private readonly notificationIds = new Set<number>();
   private notificationSnapshotLoaded = false;
+  greetingSlide = 0;
+  private greetingTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly greetingSlides: Array<{
+    eyebrow: string;
+    title: string;
+    highlight: string;
+    description: string;
+    actionLabel: string;
+    actionSection: Section;
+    icon: string;
+  }> = [
+    {
+      eyebrow: 'Administration',
+      title: 'Good day',
+      highlight: 'manage every order',
+      description: 'Review fulfilment, update order status, and keep payments moving.',
+      actionLabel: 'Manage orders',
+      actionSection: 'orders',
+      icon: '▤',
+    },
+    {
+      eyebrow: 'Catalog',
+      title: 'Keep products ready',
+      highlight: 'for every retailer',
+      description: 'Manage categories, pricing, stock information, and product images.',
+      actionLabel: 'Manage products',
+      actionSection: 'products',
+      icon: '▦',
+    },
+    {
+      eyebrow: 'Customer accounts',
+      title: 'Grow your retailer',
+      highlight: 'network with clarity',
+      description: 'Onboard businesses, review account profiles, and follow customer activity.',
+      actionLabel: 'Manage retailers',
+      actionSection: 'retailers',
+      icon: '♙',
+    },
+    {
+      eyebrow: 'Accounts receivable',
+      title: 'Stay ahead of',
+      highlight: 'payments and dues',
+      description: 'Review collections, payment history, and outstanding retailer balances.',
+      actionLabel: 'View payments',
+      actionSection: 'payments',
+      icon: '₹',
+    },
+  ];
 
   readonly units = UNITS;
   readonly navigation: Array<{ id: Section; label: string; icon: string }> = [
@@ -237,7 +286,9 @@ export class AdminComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadNotifications();
+    this.startGreetingCarousel();
     this.destroyRef.onDestroy(() => {
+      this.stopGreetingCarousel();
       if (this.notificationAudioContext && this.notificationAudioContext.state !== 'closed') {
         void this.notificationAudioContext.close();
       }
@@ -258,6 +309,37 @@ export class AdminComponent implements OnInit {
     if (section === 'products') this.loadProducts();
     if (section === 'retailers') this.loadRetailers();
     if (section === 'payments') this.loadPayments();
+  }
+
+  showGreetingSlide(index: number): void {
+    this.greetingSlide = (index + this.greetingSlides.length) % this.greetingSlides.length;
+    this.restartGreetingCarousel();
+  }
+
+  nextGreetingSlide(): void {
+    this.showGreetingSlide(this.greetingSlide + 1);
+  }
+
+  previousGreetingSlide(): void {
+    this.showGreetingSlide(this.greetingSlide - 1);
+  }
+
+  startGreetingCarousel(): void {
+    this.stopGreetingCarousel();
+    this.greetingTimer = setInterval(() => {
+      this.greetingSlide = (this.greetingSlide + 1) % this.greetingSlides.length;
+    }, 6000);
+  }
+
+  stopGreetingCarousel(): void {
+    if (this.greetingTimer) {
+      clearInterval(this.greetingTimer);
+      this.greetingTimer = null;
+    }
+  }
+
+  private restartGreetingCarousel(): void {
+    this.startGreetingCarousel();
   }
 
   toggleNotifications(): void {
