@@ -290,6 +290,39 @@
         </section>
       }
 
+      @if (section === 'categories') {
+        <section class="page-heading">
+          <div><p class="eyebrow">CATALOG</p><h1>Categories</h1><p class="page-description">Organize products into categories and subcategories.</p></div>
+          <div class="heading-actions"><button class="button secondary" (click)="loadAdminCategories()" [disabled]="loading">↻ <span>Refresh</span></button><button class="button primary" (click)="openNewCategory()">＋ Add category</button></div>
+        </section>
+        <section class="table-card">
+          <div class="table-toolbar">
+            <div class="toolbar-title"><strong>Product categories</strong><span>{{ adminCategories.length }} categories</span></div>
+          </div>
+          @if (loading) { <div class="loading-state"><span class="spinner"></span>Loading categories…</div> }
+          @else if (adminCategories.length) {
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>CATEGORY</th><th>PARENT CATEGORY</th><th>DESCRIPTION</th><th>STATUS</th><th></th></tr></thead>
+                <tbody>
+                  @for (category of adminCategories; track category.id) {
+                    <tr>
+                      <td><strong>{{ category.name }}</strong><small class="subtext">ID {{ category.id }}</small></td>
+                      <td>{{ category.parentId ? categoryParentName(category.parentId) : 'Root category' }}</td>
+                      <td class="product-description">{{ category.description || '—' }}</td>
+                      <td><span class="status-pill" [class.delivered]="category.active" [class.cancelled]="!category.active">{{ category.active ? 'ACTIVE' : 'INACTIVE' }}</span></td>
+                      <td><div class="row-actions"><button class="icon-action" title="Edit category" aria-label="Edit category" (click)="editCategory(category)" [disabled]="busy">✎</button><button class="icon-action danger-action" title="Delete category" aria-label="Delete category" (click)="deleteCategory(category)" [disabled]="busy">×</button></div></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty-state"><span class="empty-icon">▧</span><strong>No categories found</strong><p>Create categories to organize the product catalog.</p><button class="button primary" (click)="openNewCategory()">＋ Add category</button></div>
+          }
+        </section>
+      }
+
       @if (section === 'retailers') {
         <section class="page-heading">
           <div><p class="eyebrow">CUSTOMER ACCOUNTS</p><h1>Retailers</h1><p class="page-description">Manage retailer profiles and business access.</p></div>
@@ -534,6 +567,21 @@
           <label class="field full">Description <textarea name="description" rows="3" [(ngModel)]="productForm.description" placeholder="Add product details"></textarea></label>
           <label class="field full">Product image <input name="image" type="file" accept="image/*" (change)="chooseImage($event)" /><small>Choose an image to upload or replace the current one.</small></label>
           <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy">{{ busy ? 'Saving…' : editingProductId ? 'Save changes' : 'Create product' }}</button></div>
+        </form>
+      }
+
+      @if (modal === 'category') {
+        <div class="modal-heading"><div><p class="eyebrow">PRODUCT CATALOG</p><h2>{{ editingCategoryId ? 'Edit category' : 'Add category' }}</h2></div><button class="close-button" aria-label="Close" (click)="closeModal()">×</button></div>
+        <form class="form-grid" (ngSubmit)="saveCategory()">
+          <label class="field full">Category name <input name="categoryName" required maxlength="120" [(ngModel)]="categoryForm.name" placeholder="e.g. Hardware" /></label>
+          <label class="field full">Parent category
+            <select name="parentCategory" [(ngModel)]="categoryForm.parentId">
+              <option [ngValue]="0">Root category</option>
+              @for (category of categoryParentOptions; track category.id) { <option [ngValue]="category.id">{{ category.name }}</option> }
+            </select>
+          </label>
+          <label class="field full">Description <textarea name="categoryDescription" rows="3" [(ngModel)]="categoryForm.description" placeholder="Optional category details"></textarea></label>
+          <div class="form-footer"><button type="button" class="button secondary" (click)="closeModal()">Cancel</button><button class="button primary" type="submit" [disabled]="busy">{{ busy ? 'Saving…' : editingCategoryId ? 'Save changes' : 'Create category' }}</button></div>
         </form>
       }
 

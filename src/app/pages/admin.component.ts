@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   AdminApiService,
+  AdminCategory,
   AdminNotification,
   AdminOrder,
   AdminOrderDetail,
@@ -15,10 +16,10 @@ import {
   RetailerDue,
 } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
-import { forkJoin, of, timer } from 'rxjs';
+import { forkJoin, Observable, of, timer } from 'rxjs';
 
-type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'retailers' | 'payments' | 'announcements';
-type Modal = 'order' | 'product' | 'retailer' | 'collect' | null;
+type Section = 'overview' | 'portfolio' | 'orders' | 'products' | 'categories' | 'retailers' | 'payments' | 'announcements';
+type Modal = 'order' | 'product' | 'category' | 'retailer' | 'collect' | null;
 interface ChartPoint { label: string; value: number; }
 interface ProductGroup { categoryName: string; products: Product[]; }
 
@@ -110,6 +111,7 @@ export class AdminComponent implements OnInit {
     { id: 'portfolio', label: 'Portfolio', icon: '▥' },
     { id: 'orders', label: 'Orders', icon: '▤' },
     { id: 'products', label: 'Products', icon: '▦' },
+    { id: 'categories', label: 'Category', icon: '▧' },
     { id: 'retailers', label: 'Retailers', icon: '♙' },
     { id: 'payments', label: 'Payments', icon: '₹' },
     { id: 'announcements', label: 'Announcements', icon: '◉' },
@@ -152,17 +154,20 @@ export class AdminComponent implements OnInit {
   payments: PaymentEntry[] = [];
   dues: RetailerDue[] = [];
   categories: Array<{ id: number; name: string }> = [];
+  adminCategories: AdminCategory[] = [];
   orderDetail: AdminOrderDetail | null = null;
   selectedRetailerDue: RetailerDue | null = null;
   selectedOrder: AdminOrder | null = null;
   selectedDue: RetailerDue | null = null;
   editingProductId: number | null = null;
+  editingCategoryId: number | null = null;
   editingRetailerId: number | null = null;
   selectedImage: File | null = null;
 
   orderRemarks = '';
   orderPaymentAmount: number | null = null;
   productForm = this.emptyProductForm();
+  categoryForm = { name: '', parentId: 0, description: '' };
   retailerForm = {
     businessName: '',
     mobileNumber: '',
@@ -239,6 +244,22 @@ export class AdminComponent implements OnInit {
     );
   }
 
+  get categoryParentOptions(): AdminCategory[] {
+    if (this.editingCategoryId === null) return this.adminCategories;
+    const excludedIds = new Set<number>([this.editingCategoryId]);
+    let foundNewDescendant = true;
+    while (foundNewDescendant) {
+      foundNewDescendant = false;
+      for (const category of this.adminCategories) {
+        if (!excludedIds.has(category.id) && excludedIds.has(category.parentId)) {
+          excludedIds.add(category.id);
+          foundNewDescendant = true;
+        }
+      }
+    }
+    return this.adminCategories.filter((category) => !excludedIds.has(category.id));
+  }
+
   get totalOutstanding(): number {
     return this.dues.reduce((total, due) => total + due.outstandingDue, 0);
   }
@@ -307,6 +328,7 @@ export class AdminComponent implements OnInit {
     if (section === 'portfolio') this.loadPortfolio();
     if (section === 'orders') this.loadOrders();
     if (section === 'products') this.loadProducts();
+    if (section === 'categories') this.loadAdminCategories();
     if (section === 'retailers') this.loadRetailers();
     if (section === 'payments') this.loadPayments();
   }
@@ -567,6 +589,18 @@ export class AdminComponent implements OnInit {
     }));
   }
 
+  loadAdminCategories(): void {
+    this.loading = true;
+    this.error = '';
+    this.api.adminCategories().subscribe({
+      next: (data) => {
+        this.adminCategories = data;
+        this.finishLoading();
+      },
+      error: (error: unknown) => this.fail(error),
+    });
+  }
+
   loadRetailers(): void {
     this.load(() => this.api.retailers().subscribe({
       next: (data) => { this.retailers = data; this.finishLoading(); },
@@ -772,6 +806,59 @@ export class AdminComponent implements OnInit {
     });
   }
 
+  openNewCategory(): void {
+    this.editingCategoryId = null;
+    this.categoryForm = { name: '', parentId: 0, description: '' };
+    this.modalError = '';
+    this.modal = 'category';
+  }
+
+  editCategory(category: AdminCategory): void {
+    this.editingCategoryId = category.id;
+    this.categoryForm = {
+      name: category.name,
+      parentId: category.parentId || 0,
+      description: category.description ?? '',
+    };
+    this.modalError = '';
+    this.modal = 'category';
+  }
+
+  saveCategory(): void {
+    const form = this.categoryForm;
+    const name = form.name.trim();
+    if (!name || name.length > 120) {
+      this.modalError = 'Enter a category name of 1 to 120 characters.';
+      return;
+    }
+    if (form.parentId !== 0 && !this.categoryParentOptions.some((category) => category.id === form.parentId)) {
+      this.modalError = 'Choose a valid parent category.';
+      return;
+    }
+    const payload = {
+      name,
+      parentId: Number(form.parentId) || 0,
+      description: form.description.trim(),
+    };
+    const categoryId = this.editingCategoryId;
+    const request: () => Observable<unknown> = () => categoryId === null
+      ? this.api.createCategory(payload)
+      : this.api.updateCategory(categoryId, payload);
+    this.mutate(request, () => {
+      this.success(categoryId === null ? 'Category created.' : 'Category updated.');
+      this.modal = null;
+      this.loadAdminCategories();
+    });
+  }
+
+  deleteCategory(category: AdminCategory): void {
+    if (!window.confirm(`Delete "${category.name}"? Categories with products or subcategories cannot be deleted.`)) return;
+    this.mutate(() => this.api.deleteCategory(category.id), () => {
+      this.success('Category deleted.');
+      this.loadAdminCategories();
+    });
+  }
+
   openNewRetailer(): void {
     this.editingRetailerId = null;
     this.modalError = '';
@@ -888,6 +975,10 @@ export class AdminComponent implements OnInit {
 
   initials(name: string): string {
     return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  categoryParentName(parentId: number): string {
+    return this.adminCategories.find((category) => category.id === parentId)?.name ?? '—';
   }
 
   money(value: number | null | undefined): string {

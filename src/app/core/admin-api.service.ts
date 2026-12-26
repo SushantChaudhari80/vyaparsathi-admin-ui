@@ -72,6 +72,14 @@ export interface Product {
   image?: string;
 }
 
+export interface AdminCategory {
+  id: number;
+  parentId: number;
+  name: string;
+  description: string;
+  active: boolean;
+}
+
 export interface Retailer {
   id: number;
   businessName: string;
@@ -195,6 +203,25 @@ export class AdminApiService {
 
   categories(): Observable<Array<{ id: number; name: string }>> {
     return this.http.get<Array<{ id: number; name: string }>>(`${API_BASE_URL}/categories`);
+  }
+
+  adminCategories(): Observable<AdminCategory[]> {
+    return this.http.get<AdminCategory[]>(`${API_BASE_URL}/admin/categories`);
+  }
+
+  createCategory(payload: Pick<AdminCategory, 'name' | 'parentId' | 'description'>): Observable<{ id: number }> {
+    return this.http.post<{ id: number }>(`${API_BASE_URL}/admin/categories`, payload);
+  }
+
+  updateCategory(
+    id: number,
+    payload: Pick<AdminCategory, 'name' | 'parentId' | 'description'>,
+  ): Observable<{ message: string }> {
+    return this.http.put<{ message: string }>(`${API_BASE_URL}/admin/categories/${id}`, payload);
+  }
+
+  deleteCategory(id: number): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${API_BASE_URL}/admin/categories/${id}`);
   }
 
   saveProduct(
